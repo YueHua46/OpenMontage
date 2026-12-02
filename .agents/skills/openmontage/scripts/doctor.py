@@ -22,7 +22,7 @@ REQUIRED_KEYS = {
 }
 OPTIONAL_KEYS = {"TSTSTS_TEXT_API_KEY": "text helpers", "OMNIAKEY_API_KEY": "video alternative (MiniMax H3)"}
 # Python packages the skill scripts import, as {module: pip package}. --fix installs missing ones into the repo venv.
-SKILL_PACKAGES = {"PIL": "Pillow", "numpy": "numpy", "yaml": "pyyaml", "faster_whisper": "faster-whisper"}
+SKILL_PACKAGES = {"PIL": "Pillow", "numpy": "numpy", "yaml": "pyyaml", "faster_whisper": "faster-whisper", "edge_tts": "edge-tts"}
 # System tools and their winget ids (Windows); --fix installs missing ones when winget is available.
 WINGET = {"ffmpeg": "Gyan.FFmpeg", "node": "OpenJS.NodeJS", "git": "Git.Git"}
 VIDEO_SERVICE_URL = "https://vvvvvip.tststs.shop/"  # relay of the default video model

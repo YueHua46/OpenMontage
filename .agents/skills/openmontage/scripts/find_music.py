@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""Find and download licensed background music through the public Openverse API.
+"""Find and download licensed background music or Foley SFX through the public Openverse API.
 
 No API key is needed. The default license is CC0, which needs no attribution.
 
-Search:
-  python find_music.py search "corporate" "cinematic buildup" --min 28 --max 180
+Avoid generic "corporate" / "uplifting" / "motivational" queries — they produce the
+classic cheap AI-ad sound. Prefer natural, restrained genres or real Foley SFX.
+
+Search music:
+  python find_music.py search "warm lo-fi" "minimal acoustic" "soft percussive" --min 28 --max 180
+
+Search Foley / ambient SFX:
+  python find_music.py search --mode sfx "rain" "doorbell" "notification chime" --min 0.3 --max 15
 
 Download one result by Openverse id:
   python find_music.py download <id> --output projects/<id>/assets/music/bgm.mp3
@@ -35,18 +41,20 @@ def get_json(url: str) -> dict:
         return json.load(response)
 
 
-def search(queries: list[str], licenses: str, min_s: float, max_s: float, limit: int) -> list[dict]:
+def search(queries: list[str], licenses: str, min_s: float, max_s: float, limit: int, mode: str = "music") -> list[dict]:
     found: dict[str, dict] = {}
     for query in queries:
         params = urlencode({"q": query, "license": licenses, "page_size": 20})
         for item in get_json(f"{API}?{params}").get("results", []):
             seconds = (item.get("duration") or 0) / 1000
             title = item.get("title") or ""
-            if not min_s <= seconds <= max_s or NOT_MUSIC.search(title):
+            if not min_s <= seconds <= max_s:
+                continue
+            if mode == "music" and NOT_MUSIC.search(title):
                 continue
             found.setdefault(item["id"], {
                 "id": item["id"], "title": title, "creator": item.get("creator"),
-                "seconds": round(seconds), "license": item.get("license"),
+                "seconds": round(seconds, 2), "license": item.get("license"),
                 "source": item.get("source"), "page": item.get("foreign_landing_url"),
                 "matched_query": query,
             })
@@ -85,9 +93,10 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     find = commands.add_parser("search")
     find.add_argument("queries", nargs="+")
+    find.add_argument("--mode", choices=["music", "sfx"], default="music", help="music (default) or sfx (Foley/ambient)")
     find.add_argument("--license", default="cc0", help="Comma-separated Openverse licenses; default cc0")
-    find.add_argument("--min", type=float, default=28)
-    find.add_argument("--max", type=float, default=240)
+    find.add_argument("--min", type=float, default=None)
+    find.add_argument("--max", type=float, default=None)
     find.add_argument("--limit", type=int, default=25)
     get = commands.add_parser("download")
     get.add_argument("id")
@@ -96,7 +105,9 @@ def main() -> int:
 
     try:
         if args.command == "search":
-            result = search(args.queries, args.license, args.min, args.max, args.limit)
+            min_s = args.min if args.min is not None else (0.2 if args.mode == "sfx" else 28.0)
+            max_s = args.max if args.max is not None else (20.0 if args.mode == "sfx" else 240.0)
+            result = search(args.queries, args.license, min_s, max_s, args.limit, mode=args.mode)
         else:
             result = download(args.id, args.output)
     except (HTTPError, URLError, TimeoutError, ValueError) as exc:

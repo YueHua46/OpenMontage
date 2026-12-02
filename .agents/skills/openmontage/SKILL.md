@@ -10,16 +10,16 @@ description: >-
 
 本技能随 OpenMontage 仓库分发，位于仓库 `.agents/skills/openmontage`。用户级入口（`~/.agents/skills/openmontage`、`~/.claude/skills/openmontage` 等）指向这个目录：要改技能只改仓库里的，不要在用户目录另放独立副本。经链接打开本文件时，不能从链接位置往上推算仓库；以 `doctor.py` 第一行 `OpenMontage repo:` 打印的路径为仓库根目录（它会解析链接，也认 `OPENMONTAGE_HOME`）。所有命令在仓库目录下执行；用户素材用绝对路径引用，先确认文件存在。
 
-本技能的脚本（`batch_generate.py`、`review_shots.py`、`qc_media.py`、`preview.py`、`playbook.py`、`app_feed.py` 等）都在 `.agents/skills/openmontage/scripts/`。仓库根目录的 `scripts/` 是另一组无关脚本，在那里找不到它们不代表脚本不存在。
+本技能的脚本（`batch_generate.py`、`review_shots.py`、`qc_media.py`、`preview.py`、`playbook.py`、`app_feed.py`、`voice_audition.py`、`beat_detect.py`、`animatic.py`、`assemble.py`、`render.py` 等）都在 `.agents/skills/openmontage/scripts/`。仓库根目录的 `scripts/` 是另一组无关脚本，在那里找不到它们不代表脚本不存在。
 
 ## 开工前
 
-1. 运行 `python <SKILL>/scripts/doctor.py`。缺 Python 包（Pillow、numpy、faster-whisper 等）或 ffmpeg、Node.js、git 时，直接运行 `doctor.py --fix` 安装，装完再检查，环境要齐全，不要因为缺依赖就跳过审片或切分步骤。只有缺密钥时才停下：让用户自己写入仓库 `.env`，不要让用户把密钥发到对话里，绝不打印密钥值。在 Codex 沙箱里装不上时，申请在沙箱外运行。
+1. 运行 `python <SKILL>/scripts/doctor.py`。缺 Python 包（Pillow、numpy、faster-whisper、edge-tts 等）或 ffmpeg、Node.js、git 时，直接运行 `doctor.py --fix` 安装，装完再检查，环境要齐全，不要因为缺依赖就跳过审片或切分步骤。只有缺密钥时才停下：让用户自己写入仓库 `.env`，不要让用户把密钥发到对话里，绝不打印密钥值。在 Codex 沙箱里装不上时，申请在沙箱外运行。
 2. 读仓库 `AGENT_GUIDE.md`（强制），再读 `.agents/skills/relay-providers/SKILL.md`、`skills/core/relay-providers.md`，以及本技能 `references/providers.md`。写提案和提示词前：
-   - 读 `references/failure-modes.md`；
+   - 读 `references/failure-modes.md` 与 **`references/directing-playbook.md`**（企业级分镜节奏、运镜交替矩阵、一镜多切、AI 原生特效原则）；
    - 按画面观感从 `references/styles/` 选风格模板；
    - **按商品类型查 `references/categories/README.md`**：命中已有品类（例如安防监控摄像头读 `references/categories/security-camera.md`）时，完整加载该品类的结构、尺度、视角与拍法规范；做其他尚无专属文件的品类时，直接按通用物理与尺度规则执行，不硬套无关品类。
-   - 合成前读 `references/compose.md`。
+   - **剪辑、配乐、排版与验收前必读 `references/compose.md`、`references/editing-craft.md`、`references/motion-design.md`、`references/anti-ai-polish.md` 和 `references/director-qc.md`**（0 元预演、专业转场、J/L-cut、四总线混音、去满屏胶囊排版与十项死刑门禁）。
 3. 运行 `<PY> -m tools.relay route` 确认默认渠道。接入或切换渠道按 `references/providers.md` 处理，不启动成片流水线或付费测试。
 
 ## 更新
@@ -44,13 +44,13 @@ description: >-
 走 `cinematic` 流水线（Rule Zero），用 `lib.checkpoint` 写检查点，遵守审批闸门。
 
 1. **看素材：** 读完用户给的全部脚本、图片和参考视频（抽帧、测时长和切点）。图片和视频帧先用 `scripts/preview.py` 转成小图再看（见下文“看图”）。只有模糊要求时按 `skills/meta/creative-intake.md` 的 “Handling Open, Media-Led Briefs” 自己推断，最多问一个阻塞问题。
-2. **提案：** 一次列清镜头表、费用、分辨率、配音方案、选用的风格模板（`styles/`）与产品品类指南（`categories/`，若有），以及需要用户决定的默认项。用户已给完整脚本或分镜时，脚本和分镜随提案一起批准，不再逐阶段确认。带货、转化广告默认按 `references/batch.md` 1.0 的“钩子 → 痛点 → 方案 → 证明 → 下单引导”结构写，用户另有结构时按用户的；没有合适模板就按用户描述写，不硬套。
+2. **提案与 0 元声音/动态预演（先锁声音与节奏，再花视频费）：** 一次列清镜头表（注明每镜时长变化与**交替运镜类型**，严禁全片死板 4 秒慢推）、费用、分辨率、配音与曲库方案、风格模板与品类指南。在发起任何付费视频生成之前，默认先执行 **0 元预演闸门**：① 用 `scripts/voice_audition.py audition` 生成 2–3 条 5 秒成熟商业音色试听由用户选定（严禁盲用二次元公共音色）；② 从仓库 `music_library/` 精选商用曲库选曲并用 `scripts/beat_detect.py` 提取节拍；③ 首帧生成后可用 `scripts/animatic.py` 在 10 秒内合成 0 元动态预演片确认节奏不拖、配音不尬。
 3. **样片：** 第一次付费前展示 `dry_run`。没有方法卡、又有人物对白或新的语言时，先生成 2–3 段样片（优先测红/黄高风险镜头），由 Agent 完成逐帧审查、ASR 台词核对及可用的音轨检查，再交用户预览。默认确认后再批量；用户已明确委托 Agent 自主初审、声音意见后续再反馈时，按该委托继续已授权范围内的制作，不重复要求用户承担常规审片或把音色偏好确认作为停工条件。该委托不扩大付费预算、重试次数或模型/渠道授权。按已就绪的方法卡批量时不单做样片，所有条目同步推进（`references/batch.md` 3.1）。
 4. **批量生成：** 把镜头写成 spec，用 `scripts/batch_generate.py`：先生成首帧并逐张检查，再生成视频（`--dry-run` 可预览）。它已处理费用记录、并发提交和跳过已有文件；多条片子用 `--project v1 v2 v3` 一次并发跑完。
 5. **检查：** 用 `scripts/qc_media.py <目录> --sheets <目录>` 测尺寸、解码、切镜和有声区间，再看抽帧表；用 ASR 核对台词，异常片段先自行分段复核。偏差如实报告，在已有授权和预算内处理，不把 Agent 可完成的检查交还用户。
 6. **素材确认：** 把原片首尾相接的试听版交给用户；默认确认后才合成。用户已明确委托 Agent 自主审片并合成时，完成客观检查、保留异常记录后按委托推进，不因用户尚未试听音色而停工；无授权的付费生成仍不能执行。
-7. **合成：** 按 `references/compose.md` 用 `scripts/assemble.py` 和 `hyperframes_compose`，成片放 `projects/<id>/renders/final.mp4`，保留原片。
-8. **验收：** 对成片再跑 `qc_media.py` 并抽帧，做整片 ASR 复核，写 `render_report`、`final_review` 和 compose 检查点。发布阶段只在用户要求时执行。
+7. **企业级精剪与合成：** 严格按 `references/editing-craft.md` 与 `references/motion-design.md` 编写 `edit.json` 和 `overlay.html`/`overlay.js`（砍掉 AI 首尾发呆帧、严禁强行慢放、按节奏搭配转场与 J-cut/L-cut、四总线混音加人声声学槽与环境音呼吸窗、统一商业调色与细微胶片颗粒、**严禁满屏右上角胶囊模板与代码假追踪框**），用 `scripts/assemble.py` 和 `scripts/render.py` 输出 `renders/final.mp4`，保留原片。
+8. **导演十项死刑门禁验收：** 对成片跑 `qc_media.py` 并抽帧，做整片 ASR 复核，并逐条通过 `references/director-qc.md` 的十项商业成片门禁（任意一条“有点尬、像 PPT、配音像动漫、环境音被盖死”即打回重剪，绝不敷衍交片），写 `render_report`、`final_review` 和 compose 检查点。发布阶段只在用户要求时执行。
 
 第 2 步的创意和费用授权必须落实；第 3、6 步默认等待用户确认，但用户已明确委托 Agent 自主验收或表示声音问题以后反馈时，以该委托为准，不重复索取同一确认。保留原片和真实审查结论，不能用委托掩盖缺陷或扩大预算。首帧有明显问题时先报告，在已有授权内修正后再生成对应视频。
 
@@ -72,6 +72,7 @@ description: >-
 - **开放式物理与参照系检查：** 物理与常识检查适用于所有物体和动作，不以已知故障清单为边界。生成前按 `references/batch.md` 1.12 建立本镜的物体、连接、支撑、可动自由度和起止状态，分清外部机位、被拍商品与安装物、镜/屏内视角与 UI 层；审查时跟踪完整过程的相对位置与尺度（6fps 抽帧不是连续播放，动作时段逐帧看“正常速度看一眼像不像”）。相同首尾帧只是返回起点的约束，不能当外观锁定器（批处理会拦截无依据的相同尾帧）；不同首尾帧正确也不能抵消中间过程的超调、跳变或违反常理。
 - **单一身份与体型母版：** 对照已确认人物参考，连用户原始分镜首帧的脸、年龄、胡须、领口、发型和服装也要先核对（原分镜也可能漂移）。重复角色只设一套有效母版，同时锁定脸型与完整躯干体型（肩宽、颈围、胸腰、四肢粗细和衣服松紧），并排比对所有出镜首帧（含坐姿、近景、夜景），人物不能忽胖忽瘦。细则见 `references/batch.md` 1.15。
 - **商品同深度物理尺度：** 从真实尺寸资料锁定单位、测量范围和部件比例，以同一深度的安装物/桌面/手持参照核对首帧、视频全程及切镜处。镜头远近改变画幅占比，但不能改变商品与同一安装物的相对大小。通用方法见 `references/batch.md` 1.155，具体尺寸只写项目 spec，不写成通用常量。
+- **商品首帧必须走真多图图生图（严禁文生图猜外观）：** 凡画面出现真实商品的镜头，首帧**必须**使用 `relay_tststs_nano_banana_2_1`（或等效高保真图生图工具）传入多张真机参考图（`reference_image_paths` / `image_paths`）走 `image_to_image` 生成，并逐张放大核验灯珠、前脸、镜头、传感器、天线、支架、太阳能板等关键部件；只要有 1 处变形或裁切穿帮，**严禁进入视频生成**。
 - **核实实际生效的模型输入：** 记录**实际发送**的首帧、尾帧、独立参考图及渠道声明支持的输入模式。Agent 读过四视图、提示词写了“同一个人”、或 spec 列了未发送路径，都不等于模型收到了身份参考；缺少多图参考能力时如实说明。从虚焦远景推进到清晰近景时，需验证输入能否辨认身份或提供同机位合规尾帧，不得复制开场作尾帧取消运镜。
 - **无人镜头隔离与系统性停损：** 无人环境、纯产品特写和屏幕界面镜头使用独立局部提示词，画外声明确写 `off-screen` 且镜内无人，不套用人物出镜模板。发现系统性换脸、陌生人入镜或关键动作丢失时，在 spec 设 `production_hold.active=true` 暂停同类付费批量，查明根因并修正有效输入后再解除，不能只加一句“保持一致”继续盲抽。
 
@@ -128,6 +129,6 @@ Agent 宿主会把看过的每张图以 base64 留在对话历史里并在后续
 
 ### 正常剪辑与合法后期的范围
 
-- 用户约定的硬切、拼接、裁剪时长、静音、响度调整及保持比例的全画面输出缩放。
-- **无视差宽画幅构图裁切与独立 UI 层合成：** 在无近远景视差的宽画幅固定机位画面上做匀速二维平移裁切（如模拟定轴摇镜构图），以及在合成阶段叠加独立的真实/标准 App 界面层、检测框和字幕（如 `app_feed.py`、`overlay.html`），属于合法后期构图与界面合成，不得夹带对生成商品本体的局部变形或遮盖修补。
+- 专业商业剪辑手法：节奏裁剪（砍掉 AI 首尾发呆帧）、按节拍切镜、合法 FFmpeg `xfade` 转场（叠化、轻滑、推进、大幕微闪）、J-cut/L-cut 音画错位、统一商业调色与细微胶片颗粒、四总线广播级混音（人声声学槽 EQ + 侧链避让 + Foley 呼吸窗）、以及保持比例的全画面输出缩放或干净的二次构图裁切（`crop_zoom`）。
+- **视觉特效与字幕边界：** 清晰克制的商业字幕与品牌标题排版属于合法后期；但**严禁用 HTML/CSS/SVG 硬编码坐标或外挂 OpenCV/YOLO 在 AI 画面上叠“假 AI 识别框 / 假雷达 / 微信对话气泡”**——智能识别等视觉特效必须由前沿视频模型原生生成，或用纯镜头语言表达。
 - 单独授权的原素材去角标，仅限处理该原素材的指定角标，不能扩大到修改模型生成的商品结构或控件。独立委托的三维动画/特效创作与“修补生成缺陷”分开处理，不得借口规避本禁令。

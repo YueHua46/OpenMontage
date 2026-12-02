@@ -945,20 +945,91 @@ class JobRunner:
             self.sleep(max(0.0, min(interval, deadline - time.monotonic())))
 
     # -- generic protocol -----------------------------------------------------
+    def _upload_local_media(self, spec: dict[str, Any], variables: dict[str, Any]) -> dict[str, Any]:
+        """Upload local data URIs to the relay's own same-origin upload endpoint."""
+        upload = spec.get("upload") or {}
+        if not upload or not upload.get("path"):
+            return variables
+        method = str(upload.get("method", "POST")).upper()
+        path = str(upload["path"])
+        url_path = str(upload.get("url_path", "data.file_url|file_url|url|data.url"))
+        cache: dict[str, str] = {}
+
+        def upload_one(data_uri: str) -> str:
+            if data_uri in cache:
+                return cache[data_uri]
+            mime = data_uri[5:data_uri.find(";")] if ";" in data_uri else "image/png"
+            ext = guess_extension(mime, "png")
+            upload_vars = {
+                "data_uri": data_uri,
+                "base64": data_uri.partition(",")[2],
+                "file_name": f"upload_{hashlib.sha256(data_uri.encode()).hexdigest()[:12]}.{ext}",
+            }
+            payload = render_template(upload.get("body") or {"base64_data": "{{data_uri}}"}, upload_vars)
+            resp = None
+            last_exc: Optional[Exception] = None
+            for attempt in range(3):
+                try:
+                    resp = self.http.call(method, path, json_body=payload, timeout=90.0)
+                    break
+                except Exception as exc:  # noqa: BLE001
+                    last_exc = exc
+                    if attempt < 2:
+                        time.sleep(2 * (attempt + 1))
+            if resp is None:
+                raise SubmitRejected(
+                    f"relay image upload network error: {self.http.redact(last_exc)}",
+                    code="upload_network_error",
+                ) from last_exc
+            if resp.status_code >= 400:
+                raise SubmitRejected(
+                    f"relay image upload failed: HTTP {resp.status_code} {self.http.redact(resp.text[:300])}",
+                    code=f"upload_http_{resp.status_code}",
+                )
+            try:
+                parsed = resp.json()
+            except ValueError as exc:
+                raise SubmitRejected("relay image upload returned non-JSON", code="upload_bad_response") from exc
+            remote_url = get_path(parsed, url_path)
+            if not remote_url or not isinstance(remote_url, str):
+                raise SubmitRejected(
+                    f"relay image upload response missing URL ({url_path})",
+                    code="upload_missing_url",
+                )
+            cache[data_uri] = remote_url
+            return remote_url
+
+        def walk(val: Any) -> Any:
+            if isinstance(val, str) and val.startswith("data:"):
+                return upload_one(val)
+            if isinstance(val, list):
+                return [walk(v) for v in val]
+            if isinstance(val, dict):
+                return {k: walk(v) for k, v in val.items()}
+            return val
+
+        media_keys = {"first_frame", "last_frame", "frame_urls", "reference_images", "reference_image_objects", "media"}
+        out = dict(variables)
+        for k in media_keys:
+            if k in out and out[k] is not None:
+                out[k] = walk(out[k])
+        return out
+
     def _generic_submit(self, req: JobRequest) -> dict[str, Any]:
         spec = protocol_spec(self.model)
         submit = spec.get("submit") or {}
-        body = render_template(submit.get("body") or {}, req.variables)
-        extra = req.variables.get("extra_params") or {}
+        variables = self._upload_local_media(spec, req.variables)
+        body = render_template(submit.get("body") or {}, variables)
+        extra = variables.get("extra_params") or {}
         if isinstance(body, dict) and isinstance(extra, dict):
             body = deep_merge(body, extra)
         max_bytes = self.model.limits.get("max_request_bytes")
         if max_bytes and len(json.dumps(body).encode("utf-8")) > int(max_bytes):
             raise SubmitRejected("request body exceeds this relay's configured byte limit", code="request_too_large")
-        path = render_template(submit.get("path", ""), req.variables)
+        path = render_template(submit.get("path", ""), variables)
         method = submit.get("method", "POST")
         timeout = self.model.submit_timeout_seconds
-        request_headers = render_template(submit.get("headers") or {}, req.variables)
+        request_headers = render_template(submit.get("headers") or {}, variables)
         header_args = {"headers": request_headers} if request_headers else {}
         if submit.get("body_format", "json") == "multipart":
             files = []

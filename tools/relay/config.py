@@ -63,7 +63,7 @@ PROTOCOLS: dict[str, tuple[str, frozenset[str], str]] = {
     "openai_chat": ("text", frozenset({"chat", "vision"}), "/v1"),
 }
 
-IMAGE_INPUT_MODES = frozenset({"data_uri", "base64", "multipart", "url"})
+IMAGE_INPUT_MODES = frozenset({"data_uri", "base64", "multipart", "url", "upload"})
 PAID_POLICIES = frozenset({"any", "relay_only"})
 
 _ENV_NAME = re.compile(r"^[A-Z_][A-Z0-9_]*$")
@@ -355,10 +355,10 @@ def _template_vars(node: Any) -> set[str]:
 # allowed. Declaring image_to_video without wiring the first frame into the
 # request would silently drop the user's image — exactly what we refuse.
 _GENERIC_REQUIRES = {
-    "image_to_video": {"first_frame", "first_frame_file", "media"},
-    "first_last_frame": {"last_frame", "last_frame_file", "media"},
+    "image_to_video": {"first_frame", "first_frame_file", "frame_urls", "media"},
+    "first_last_frame": {"last_frame", "last_frame_file", "frame_urls", "media"},
     "reference_to_video": {"reference_images", "reference_image_objects", "media"},
-    "image_to_image": {"images", "first_frame", "first_frame_file"},
+    "image_to_image": {"images", "image_data_objects", "first_frame", "first_frame_file"},
 }
 
 

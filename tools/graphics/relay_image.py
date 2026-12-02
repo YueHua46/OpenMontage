@@ -57,6 +57,10 @@ class RelayImage(RelayToolBase):
             props["image_paths"] = {"type": "array", "items": {"type": "string"}}
             props["image_url"] = {"type": "string"}
             props["image_urls"] = {"type": "array", "items": {"type": "string"}}
+            props["reference_image_path"] = {"type": "string"}
+            props["reference_image_paths"] = {"type": "array", "items": {"type": "string"}}
+            props["reference_image_url"] = {"type": "string"}
+            props["reference_image_urls"] = {"type": "array", "items": {"type": "string"}}
         return {"type": "object", "required": ["prompt"], "properties": props}
 
     def billable_units(self, inputs: dict[str, Any]) -> dict[str, float]:
@@ -80,9 +84,16 @@ class RelayImage(RelayToolBase):
         resumed = self._resume_only(inputs, started)
         if resumed is not None:
             return resumed
-        refs =[str(r) for r in (inputs.get("image_paths") or []) + (inputs.get("image_urls") or [])]
-        refs += [str(inputs[k]) for k in ("image_path", "image_url") if inputs.get(k)]
-        refs += [str(r) for r in (inputs.get("images") or [])]
+        refs = [
+            str(r)
+            for k in ("image_paths", "image_urls", "reference_image_paths", "reference_image_urls", "images")
+            for r in (inputs.get(k) or [])
+        ]
+        refs += [
+            str(inputs[k])
+            for k in ("image_path", "image_url", "reference_image_path", "reference_image_url")
+            if inputs.get(k)
+        ]
         mode = inputs.get("generation_mode") or ("edit" if refs else "generate")
         operation = "image_to_image" if mode in {"edit", "precise_edit"} else "text_to_image"
         if operation == "image_to_image" and not refs:
@@ -113,6 +124,8 @@ class RelayImage(RelayToolBase):
         variables = {
             "model": m.model,
             "prompt": prompt,
+            "generation_mode": "edit" if operation == "image_to_image" else "generate",
+            "operation": operation,
             "negative_prompt": inputs.get("negative_prompt"),
             "size": size,
             "aspect_ratio": inputs.get("aspect_ratio", m.defaults.get("aspect_ratio")),
@@ -126,11 +139,15 @@ class RelayImage(RelayToolBase):
             if m.image_input != "multipart":
                 variables["images"] = [self._encode(i) for i in images]
                 variables["first_frame"] = variables["images"][0]
+                variables["image_data_objects"] = [
+                    ({"url": i.url} if i.url else {"data": i.b64(), "mime_type": i.mime})
+                    for i in images
+                ]
             variables["first_frame_file"] = "<file>"
 
         output_path, job_path = self._paths(inputs, f"{self.name}.png")
         estimated = self._estimated_cost_or_none(inputs)
-        summary = {k: v for k, v in variables.items() if k not in {"images", "first_frame", "first_frame_file"} and v is not None}
+        summary = {k: v for k, v in variables.items() if k not in {"images", "image_data_objects", "first_frame", "first_frame_file"} and v is not None}
         summary["images"] = [self._image_digest(i) for i in images]
         req = JobRequest(
             tool_name=self.name,

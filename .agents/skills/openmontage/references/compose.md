@@ -24,9 +24,9 @@
 
 ## 声音与角色配音（全片统一真值源）
 
-### 1. 画外旁白（TTS 锁定）
-- **锁定唯一音色：** Agent 按片子受众与语气选定一个合适的声音，在提案里说明并锁进 spec 的 `voice.reference_id`（如 `"voice": {"provider": "fish_audio", "model": "s2.1-pro", "reference_id": "..."}`）。整片及后续同系列片子固定使用，未经用户要求绝不中途更换（更换须记入 `decision_log`）。严禁不填 `reference_id` 使用每次随机变化的默认声音，严禁使用模仿名人或角色的未授权声音。
-- **整段生成再切分：** 整篇旁白一次请求生成，再用 `<PY> <SKILL>/scripts/split_narration.py --audio vo_full.mp3 --lines vo_lines.json --out assets/audio` 切成单句文件（装有 faster-whisper 时按词级时间戳切，否则按句数与音节估算停顿切点），核对打印的每段首尾词与 ASR 结果，最后跑 `<PY> <SKILL>/scripts/voice_check.py` 校验音色一致性。
+### 1. 画外旁白（成熟商业播音锁定，严禁盲选二次元音色）
+- **优先使用成熟商业音色并先试听确认：** 严禁在公共音色池按热门度盲选（日语音色热门榜充斥动漫/Vtuber 腔，极易出戏）。开工前必须先运行 `<PY> <SKILL>/scripts/voice_audition.py audition --lang <ja|en|es|de> --out projects/<id>/review/voice_auditions` 生成 2–3 条 5 秒成熟商业试听样音，由用户亲耳选定后再用 `voice_audition.py synthesize` 批量合成（已内置去静音、85Hz 高通、2.8kHz 清晰度与平滑压缩的广播级润色，支持 `"effect": "speaker"` 对讲机滤波）。若用户指定 Fish Audio 付费版（`s2.1-pro`）及已验证的成熟商业 `reference_id`，同样必须锁定唯一音色全片及同系列不变。
+- **整段生成或统一样本切分：** 保持整片音色、语速与响度完全一致，最后可跑 `<PY> <SKILL>/scripts/voice_check.py` 复核。
 
 ### 2. 镜头内人物对白（一人一音）
 视频模型自带原声在多镜头间极易每镜换一个说话人（音高可相差一倍以上）。有角色对白时，提案阶段必须说清并选定以下一种方案，生成后对每个角色跑 `voice_check.py`：
@@ -38,14 +38,22 @@
 
 ## 剪辑
 
-1. 用 `qc_media.py` 的 `sound_windows` 定入点和出点，再看抽帧确认动作；用**整数帧**累计起点与时长后再除以输出 fps，避免四位小数舍入导致切镜闪单帧黑场。
-2. 写 `edit.json`，格式见 `scripts/assemble.py` 开头（`assemble.py` 会自动把无音轨的合成片段当作静音轨处理，并测整条音轨补足响度、限幅在约 −2 dBFS）。
-3. 一句台词跨切镜时，让人物在一段视频里说完整句，用 `audio_out` 让声音延续，画面切到 `insert`。
-4. 人物声音通过设备扬声器传出时，用 `extra_audio` 的 `"effect": "speaker"`。
-5. 跳切、删除停顿、改变台词顺序属于剪辑改动，须告知用户。
-6. 旁白文件写进 `edit.json` 的 `voiceover`（`at` 填镜头 `label`，`offset` 为相对秒数，`tempo` 加速最多约 1.06）。先按旁白时长分配镜头时长，把关键词压在关键动作画面上。
-7. 非 9:16 镜头（如 `16:9` 宽屏素材）写 `"fit": "contain"` 完整放入画面上下留黑边，避免默认裁满切掉关键内容。
-8. 用户特批只采用某段局部时（`review_shots.py accept --use 0-1.6`），`in`/`out` 严格按该区间填写。
+剪辑、配乐、排版与验收必须严格遵守 **`references/directing-playbook.md`**、**`references/editing-craft.md`**、**`references/motion-design.md`**、**`references/anti-ai-polish.md`** 与 **`references/director-qc.md`**。
+
+1. **先 0 元预演再动真视频**：首帧和旁白就绪后，先跑 `scripts/beat_detect.py` 提取 `music_library/` 所选商曲的节拍，再用 `scripts/animatic.py` 生成 0 元动态预演片确认节奏、配音与转场。
+2. **砍掉 AI 发呆帧、绝不强行慢放**：用 `qc_media.py` 与抽帧定动作有效入出点（通常从 `0.25–0.4s` 切入，严禁 `speed < 0.92` 慢放硬凑旁白）；单镜时长随情绪和信息量错落变化（1.2–5s），避免机械固定 4 秒。
+3. **写 `edit.json` v2.0（详见 `references/editing-craft.md` 与 `scripts/assemble.py`）**：
+   - 合理混用 `cut`（踩拍/动作匹配）、`dissolve`、`smooth_left`/`slide_left`、`zoom_in`、`dip_white`（仅大幕转折）；
+   - 开启统一商业调色（如 `"grade": "clean_jp_commercial"`）与细微胶片颗粒（`"grain": true`）消除镜头割裂；
+   - 按镜头设 `"audio_mode": "keep" | "bed" | "mute"` 并用 `"audio_lead"` / `"audio_trail"` 做 J-cut/L-cut；
+   - 雨声/门铃/点击等 Foley 用 `"target_lufs"` 保证清晰可闻，并在关键感官镜前留出 `0.4–0.7s` 声音呼吸窗；
+   - BGM 只选 `music_library/` 录音室商曲，自动开启 `"vocal_pocket_eq": true` 与 `"duck": true` 人声侧链避让。
+4. **视觉克制排版（详见 `references/motion-design.md`）**：
+   - **严禁满屏右上角胶囊模板**（至少 40% 镜头零角标纯画面，仅 3–4 个硬卖点用差异化极简大字/印章点题）；
+   - **严禁代码画假追踪框**（HTML/CSS/OpenCV 均禁止）；
+   - 字幕用柔和底部渐变 + 纯白无衬线字体 + 1 个关键词高亮，去掉笨重黑框。
+5. **非 9:16 镜头**（如横屏亚马逊主图视频设 `"width": 1920, "height": 1080`；竖屏里插入 `16:9` 监控原片设 `"fit": "contain"`）。
+6. 最终成片必须逐条通过 **`references/director-qc.md` 十项死刑门禁**后方可交付。
 
 ## 界面和文字层
 

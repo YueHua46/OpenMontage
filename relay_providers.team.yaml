@@ -20,8 +20,8 @@ version: 1
 routing:
   paid_provider_policy: relay_only
   default_tools:
-    image: relay_tststs_gpt_image_2_6
-    video: relay_tststs_grok_video_1_5
+    image: relay_tststs_nano_banana_2_1
+    video: relay_poyo_magi_2
 relays:
   tststs:
     display_name: vvvvvip 中转（生图）
@@ -97,6 +97,30 @@ relays:
       - 商品保真图生图
       - 分镜首帧
       - 风格化修图
+    - name: nano-banana-2-1
+      tool_name: relay_tststs_nano_banana_2_1
+      model: gemini-nano-banana-2.1
+      protocol: openai_images
+      capabilities:
+      - text_to_image
+      - image_to_image
+      image_input: multipart
+      limits:
+        max_reference_images: 6
+        size_map:
+          '16:9': 1536x864
+          '9:16': 864x1536
+          '1:1': 1024x1024
+      defaults:
+        size: 1536x864
+      pricing:
+        currency: CNY
+        per_image: 0.08
+      submit_timeout_seconds: 240
+      best_for:
+      - 多参考图商品高保真图生图
+      - 商业实景首帧
+      - 高性价比 Nano Banana 2.1（¥0.08/张）
   tststs-video:
     enabled: true
     display_name: vvvvvip 中转（生视频）
@@ -245,11 +269,80 @@ relays:
           error: error.message|error|message
           result_url: video.url|data.video.url|url
   omniakey:
-    display_name: OmniaKey（MiniMax H3 视频）
+    display_name: OmniaKey（Nano Banana 2.1 生图 / MiniMax H3 视频）
     base_url: https://api.omniakey.com
     api_key_env: OMNIAKEY_API_KEY
     live: true
     models:
+    - name: nano-banana-2-1
+      tool_name: relay_omniakey_nano_banana_2_1
+      model: gemini-nano-banana-2.1
+      protocol: generic_async
+      api_root: /v1
+      kind: image
+      capabilities:
+      - text_to_image
+      - image_to_image
+      image_input: base64
+      limits:
+        max_reference_images: 6
+        sizes:
+        - 1K
+        - 2K
+        - 4K
+        aspect_ratios:
+        - '1:1'
+        - '16:9'
+        - '9:16'
+        - '4:3'
+        - '3:4'
+        max_request_bytes: 1048576
+        max_upload_kb: 320
+      defaults:
+        size: 1K
+        aspect_ratio: '16:9'
+      pricing:
+        currency: USD
+        per_image: 0.019
+      poll:
+        interval_seconds: 3
+        timeout_seconds: 180
+      submit_timeout_seconds: 90
+      best_for:
+      - 多参考图商品高保真图生图
+      - 商业实景首帧
+      request:
+        submit:
+          method: POST
+          path: /media/tasks
+          headers:
+            Idempotency-Key: '{{idempotency_key}}'
+          body:
+            model: '{{model}}'
+            type: image
+            operation: '{{generation_mode}}'
+            input:
+              prompt: '{{prompt}}'
+              images: '{{image_data_objects}}'
+            parameters:
+              aspect_ratio: '{{aspect_ratio}}'
+              image_size: '{{size}}'
+        response:
+          task_id: id|data.id
+          error: error.message|error|message
+        poll:
+          method: GET
+          path: /media/tasks/{task_id}
+          status: status|data.status
+          success:
+          - succeeded
+          failure:
+          - failed
+          - canceled
+          - cancelled
+          - expired
+          error: error.message|error.code|message
+          result_url: assets.0.url|data.assets.0.url
     - name: minimax-h3
       model: minimax-h3
       aliases:
@@ -328,6 +421,422 @@ relays:
           - expired
           error: error.message|error.code|message
           result_url: assets.0.url|data.assets.0.url
+  poyo:
+    display_name: PoYo（MAGI-2 / Wan 3.0 视频）
+    base_url: https://api.poyo.ai
+    api_key_env: POYO_API_KEY
+    live: true
+    trust_env_proxy: false
+    models:
+    - name: magi-2
+      tool_name: relay_poyo_magi_2
+      model: magi-2
+      protocol: generic_async
+      api_root: ''
+      kind: video
+      capabilities:
+      - text_to_video
+      - image_to_video
+      - first_last_frame
+      - reference_to_video
+      image_input: upload
+      limits:
+        duration_range:
+        - 4
+        - 30
+        resolutions:
+        - 1080p
+        aspect_ratios:
+        - auto
+        - '16:9'
+        - '9:16'
+        - '1:1'
+        - '4:3'
+        - '3:4'
+        - '21:9'
+        native_audio: true
+        max_reference_images: 10
+        max_upload_kb: 450
+      defaults:
+        duration: 5
+        resolution: 1080p
+        aspect_ratio: '9:16'
+      pricing:
+        currency: USD
+        per_second: 0.08
+      poll:
+        interval_seconds: 5
+        timeout_seconds: 900
+      submit_timeout_seconds: 120
+      best_for:
+      - 1080P高性价比音画一体
+      - 4-30秒长镜头
+      - 多参考图锁人物与商品
+      request:
+        upload:
+          method: POST
+          path: /api/common/upload/base64
+          body:
+            base64_data: '{{data_uri}}'
+            file_name: '{{file_name}}'
+          url_path: data.file_url|data.download_url|file_url
+        submit:
+          method: POST
+          path: /api/generate/submit
+          body_format: json
+          body:
+            model: '{{model}}'
+            input:
+              prompt: '{{prompt}}'
+              image_urls: '{{frame_urls}}'
+              reference_image_urls: '{{reference_images}}'
+              duration: '{{duration}}'
+              aspect_ratio: '{{aspect_ratio}}'
+        response:
+          task_id: data.task_id|task_id|id
+          error: error.message|message|msg|error
+        poll:
+          method: GET
+          path: /api/generate/status/{task_id}
+          status: data.status|status
+          success:
+          - finished
+          - completed
+          - succeeded
+          failure:
+          - failed
+          - cancelled
+          - canceled
+          - timeout
+          - deleted
+          - error
+          error: data.error_message|data.error|error.message|message|msg
+          result_url: data.files.0.file_url|data.files.0.url|files.0.file_url
+    - name: wan3-0-i2v
+      tool_name: relay_poyo_wan3_0_i2v
+      model: wan3.0-image-to-video
+      protocol: generic_async
+      api_root: ''
+      kind: video
+      capabilities:
+      - image_to_video
+      - first_last_frame
+      image_input: upload
+      limits:
+        duration_range:
+        - 2
+        - 30
+        resolutions:
+        - 480p
+        - 720p
+        - 1080p
+        aspect_ratios:
+        - adaptive
+        - '16:9'
+        - '9:16'
+        - '1:1'
+        - '4:3'
+        - '3:4'
+        native_audio: true
+        max_upload_kb: 450
+      defaults:
+        duration: 5
+        resolution: 720p
+        aspect_ratio: '9:16'
+      pricing:
+        currency: USD
+        per_second_by_resolution:
+          480P: 0.05
+          720P: 0.1
+          1080P: 0.2
+      poll:
+        interval_seconds: 5
+        timeout_seconds: 900
+      submit_timeout_seconds: 120
+      best_for:
+      - 首帧/首尾帧商品保真
+      - 刚体物理与日常跑量
+      request:
+        upload:
+          method: POST
+          path: /api/common/upload/base64
+          body:
+            base64_data: '{{data_uri}}'
+            file_name: '{{file_name}}'
+          url_path: data.file_url|data.download_url|file_url
+        submit:
+          method: POST
+          path: /api/generate/submit
+          body_format: json
+          body:
+            model: '{{model}}'
+            input:
+              prompt: '{{prompt}}'
+              image_urls: '{{frame_urls}}'
+              resolution: '{{resolution}}'
+              aspect_ratio: '{{aspect_ratio}}'
+              duration: '{{duration}}'
+              audio: true
+        response:
+          task_id: data.task_id|task_id|id
+          error: error.message|message|msg|error
+        poll:
+          method: GET
+          path: /api/generate/status/{task_id}
+          status: data.status|status
+          success:
+          - finished
+          - completed
+          - succeeded
+          failure:
+          - failed
+          - cancelled
+          - canceled
+          - timeout
+          - deleted
+          - error
+          error: data.error_message|data.error|error.message|message|msg
+          result_url: data.files.0.file_url|data.files.0.url|files.0.file_url
+    - name: wan3-0-t2v
+      tool_name: relay_poyo_wan3_0_t2v
+      model: wan3.0-text-to-video
+      protocol: generic_async
+      api_root: ''
+      kind: video
+      capabilities:
+      - text_to_video
+      image_input: upload
+      limits:
+        duration_range:
+        - 2
+        - 30
+        resolutions:
+        - 480p
+        - 720p
+        - 1080p
+        aspect_ratios:
+        - adaptive
+        - '16:9'
+        - '9:16'
+        - '1:1'
+        - '4:3'
+        - '3:4'
+        native_audio: true
+      defaults:
+        duration: 5
+        resolution: 720p
+        aspect_ratio: '9:16'
+      pricing:
+        currency: USD
+        per_second_by_resolution:
+          480P: 0.05
+          720P: 0.1
+          1080P: 0.2
+      poll:
+        interval_seconds: 5
+        timeout_seconds: 900
+      submit_timeout_seconds: 120
+      request:
+        submit:
+          method: POST
+          path: /api/generate/submit
+          body_format: json
+          body:
+            model: '{{model}}'
+            input:
+              prompt: '{{prompt}}'
+              resolution: '{{resolution}}'
+              aspect_ratio: '{{aspect_ratio}}'
+              duration: '{{duration}}'
+              audio: true
+        response:
+          task_id: data.task_id|task_id|id
+          error: error.message|message|msg|error
+        poll:
+          method: GET
+          path: /api/generate/status/{task_id}
+          status: data.status|status
+          success:
+          - finished
+          - completed
+          - succeeded
+          failure:
+          - failed
+          - cancelled
+          - canceled
+          - timeout
+          - deleted
+          - error
+          error: data.error_message|data.error|error.message|message|msg
+          result_url: data.files.0.file_url|data.files.0.url|files.0.file_url
+    - name: wan3-0-ref
+      tool_name: relay_poyo_wan3_0_ref
+      model: wan3.0-reference-to-video
+      protocol: generic_async
+      api_root: ''
+      kind: video
+      capabilities:
+      - reference_to_video
+      image_input: upload
+      limits:
+        duration_range:
+        - 2
+        - 30
+        resolutions:
+        - 480p
+        - 720p
+        - 1080p
+        aspect_ratios:
+        - adaptive
+        - '16:9'
+        - '9:16'
+        - '1:1'
+        - '4:3'
+        - '3:4'
+        native_audio: true
+        max_reference_images: 10
+        max_upload_kb: 450
+      defaults:
+        duration: 5
+        resolution: 720p
+        aspect_ratio: '9:16'
+      pricing:
+        currency: USD
+        per_second_by_resolution:
+          480P: 0.05
+          720P: 0.1
+          1080P: 0.2
+      poll:
+        interval_seconds: 5
+        timeout_seconds: 900
+      submit_timeout_seconds: 120
+      best_for:
+      - Wan 3.0 多图参考生视频
+      request:
+        upload:
+          method: POST
+          path: /api/common/upload/base64
+          body:
+            base64_data: '{{data_uri}}'
+            file_name: '{{file_name}}'
+          url_path: data.file_url|data.download_url|file_url
+        submit:
+          method: POST
+          path: /api/generate/submit
+          body_format: json
+          body:
+            model: '{{model}}'
+            input:
+              prompt: '{{prompt}}'
+              reference_image_urls: '{{reference_images}}'
+              resolution: '{{resolution}}'
+              aspect_ratio: '{{aspect_ratio}}'
+              duration: '{{duration}}'
+              audio: true
+        response:
+          task_id: data.task_id|task_id|id
+          error: error.message|message|msg|error
+        poll:
+          method: GET
+          path: /api/generate/status/{task_id}
+          status: data.status|status
+          success:
+          - finished
+          - completed
+          - succeeded
+          failure:
+          - failed
+          - cancelled
+          - canceled
+          - timeout
+          - deleted
+          - error
+          error: data.error_message|data.error|error.message|message|msg
+          result_url: data.files.0.file_url|data.files.0.url|files.0.file_url
+    - name: wan3-0-prime-i2v
+      tool_name: relay_poyo_wan3_0_prime_i2v
+      model: wan3.0-prime-image-to-video
+      protocol: generic_async
+      api_root: ''
+      kind: video
+      capabilities:
+      - image_to_video
+      - first_last_frame
+      image_input: upload
+      limits:
+        duration_range:
+        - 2
+        - 30
+        resolutions:
+        - 480p
+        - 720p
+        - 1080p
+        aspect_ratios:
+        - adaptive
+        - '16:9'
+        - '9:16'
+        - '1:1'
+        - '4:3'
+        - '3:4'
+        native_audio: true
+        max_upload_kb: 450
+      defaults:
+        duration: 5
+        resolution: 720p
+        aspect_ratio: '9:16'
+      pricing:
+        currency: USD
+        per_second_by_resolution:
+          480P: 0.068
+          720P: 0.14
+          1080P: 0.28
+      poll:
+        interval_seconds: 5
+        timeout_seconds: 900
+      submit_timeout_seconds: 120
+      best_for:
+      - Wan 3.0 Prime 高速首帧图生视频
+      request:
+        upload:
+          method: POST
+          path: /api/common/upload/base64
+          body:
+            base64_data: '{{data_uri}}'
+            file_name: '{{file_name}}'
+          url_path: data.file_url|data.download_url|file_url
+        submit:
+          method: POST
+          path: /api/generate/submit
+          body_format: json
+          body:
+            model: '{{model}}'
+            input:
+              prompt: '{{prompt}}'
+              image_urls: '{{frame_urls}}'
+              resolution: '{{resolution}}'
+              aspect_ratio: '{{aspect_ratio}}'
+              duration: '{{duration}}'
+              audio: true
+        response:
+          task_id: data.task_id|task_id|id
+          error: error.message|message|msg|error
+        poll:
+          method: GET
+          path: /api/generate/status/{task_id}
+          status: data.status|status
+          success:
+          - finished
+          - completed
+          - succeeded
+          failure:
+          - failed
+          - cancelled
+          - canceled
+          - timeout
+          - deleted
+          - error
+          error: data.error_message|data.error|error.message|message|msg
+          result_url: data.files.0.file_url|data.files.0.url|files.0.file_url
   tststs-text:
     display_name: vvvvvip 中转（文本）
     base_url: https://vvvvvip.tststs.shop

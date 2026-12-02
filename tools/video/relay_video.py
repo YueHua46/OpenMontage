@@ -249,12 +249,14 @@ class RelayVideo(RelayToolBase):
                     media.append({"type": role, "url": variables[field_name]})
             media.extend({"type": "reference_image", "url": url} for url in variables.get("reference_images", []))
             variables["media"] = media or None
+            frame_urls = [variables[k] for k in ("first_frame", "last_frame") if variables.get(k)]
+            variables["frame_urls"] = frame_urls or None
         except Exception as exc:  # noqa: BLE001
             return self._fail(str(exc), code=getattr(exc, "code", "bad_image"))
 
         output_path, job_path = self._paths(inputs, f"{self.name}.mp4")
         estimated = self._estimated_cost_or_none(inputs)
-        summary = {k: v for k, v in variables.items() if k not in {"first_frame", "last_frame", "reference_images", "reference_image_objects", "first_frame_file", "last_frame_file", "media"} and v is not None}
+        summary = {k: v for k, v in variables.items() if k not in {"first_frame", "last_frame", "frame_urls", "reference_images", "reference_image_objects", "first_frame_file", "last_frame_file", "media"} and v is not None}
         summary.update(media_digest)
         req = JobRequest(
             tool_name=self.name,

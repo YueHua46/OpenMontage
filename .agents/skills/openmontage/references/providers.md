@@ -6,8 +6,8 @@
 
 各渠道并存，图片和视频分别选择；持久化默认值以仓库 `relay_providers.yaml` 的 `routing.default_tools` 为准，不以本文件的历史示例代替当前配置。当前约定：
 
-- 图片：tokenshop / tststs，默认 `relay_tststs_gpt_image_2_6`（gpt-image-2.6，¥0.006–0.01/张）；`gpt-image-2`、`gpt-image-2.5` 仍保留，点名可用。
-- 视频：tokenshop Grok Imagine Video 1.5，默认 `relay_tststs_grok_video_1_5`（运营反馈效果更好），密钥变量 `TSTSTS_MEDIA_API_KEY`。支持首帧图生视频和首尾帧（`reference_image_path` + `last_frame_path`）。首尾帧格式与 2026-11-09 P52 实跑一致。OmniaKey MiniMax H3（`relay_omniakey_minimax_h3`，端点 `https://api.omniakey.com/v1/media/tasks`，密钥变量 `OMNIAKEY_API_KEY`）保留为可切换的渠道，用户指定或按分镜 `video_tool` 时使用。
+- 图片：默认 **tokenshop Nano Banana 2.1**（`relay_tststs_nano_banana_2_1`，模型 `gemini-nano-banana-2.1`，¥0.08/张实测直接输出 2752×1536 2K+，支持最多 6 张多参考图 `image_to_image` 高保真图生图）；同站保留 `relay_tststs_gpt_image_2_6`（¥0.006–0.008/张，适合纯场景/概念草图），OmniaKey 保留 `relay_omniakey_nano_banana_2_1`（1K \$0.019 / 2K \$0.029）作为备用。**铁律：所有带真实商品的镜头首帧，必须走多图参考 `image_to_image`（传入真机正/侧/安装等参考图），绝不允许靠纯文字描述文生图！**
+- 视频：默认 **PoYo MAGI-2**（`relay_poyo_magi_2`，1080p 固定 \$0.08/秒，密钥变量 `POYO_API_KEY`，支持文生 / 首帧 / 首尾帧 / 最多 10 张多图参考，本地图自动经 PoYo 同源免费接口上传）；同站保留 **Wan 3.0**（`relay_poyo_wan3_0_i2v` / `t2v` / `ref` / `prime_i2v`）。旧渠道 tokenshop Grok 1.5（`relay_tststs_grok_video_1_5`）与 OmniaKey MiniMax H3（`relay_omniakey_minimax_h3`）仍保留可按需切换或恢复历史任务。
 - 配音：Fish Audio 直连（非中转站），工具 `fish_audio_tts`，密钥变量 `FISH_AUDIO_API_KEY`，详见下方「配音（Fish Audio）」。
 - 密钥只放在仓库 `.env` 或环境变量中；不写入技能、YAML、示例、日志或交付物。
 
@@ -49,13 +49,17 @@ Fish Audio 是团队默认配音渠道，密钥在本机仓库 `.env`。默认�
 
 同一段英文用付费 `s2.1-pro` 时比免费版更慢（84 字符为 5.64 秒，免费版 4.94 秒）。写分镜时按每秒约 2.4 个英文词估算，生成后逐句用 `ffprobe` 核对时长；超出时交给用户决定改时长、改词或调语速，不擅自处理。`prosody: {"speed": 1.1}` 能传到 Fish，但 2026-11-06 实测各句时长变化从 -17% 到 +2%，不能当作精确的倍速；每句首尾约有 0.15 秒静音，核算时长时用 `silencedetect` 扣除。
 
-## 背景音乐（Openverse）
+## 背景音乐与 Foley 音效（精选商用曲库优先，严禁盲用 Freesound 当 BGM）
 
-`pixabay_music` 是网页抓取工具，2026-11-06 实测返回 HTTP 403，不要作为默认来源，也不要尝试绕过拦截。默认使用技能自带脚本，它调用 Openverse 官方公开接口，无需 Key，默认只返回不要求署名的 CC0 曲目：
+- **背景音乐（BGM）铁律：** **严禁**让 Agent 从 Freesound/Openverse 盲搜业余循环乐直接当商业成片 BGM（尤其是 `"corporate"` / `"uplifting"` 罐头词）。默认**必须从仓库精选曲库 `music_library/`**（已收录 30 首 Mixkit Stock Music Free License & 日本 BGMer 录音室级免署名可商用曲目，分类清单见 `music_library/CATALOG.md`）中按片子风格挑选 2–3 首候选供用户确认，并用 `scripts/beat_detect.py` 提取节拍做卡点剪辑。
+- **Foley / 转场音效（SFX）：** 优先使用仓库内置商用音效库 `music_library/sfx/`（已备齐 `rain.mp3`、`doorbell.mp3`、`whoosh_soft.mp3`、`click_tactile.mp3`、`chime_alert.mp3`）；需要额外专项真实声效时，可用 `find_music.py search --mode sfx` 检索 Openverse CC0 真实 Foley（注意下载时自动保留 `.license.json` 版权记录）：
 
 ```powershell
-.venv/Scripts/python.exe -X utf8 <SKILL>/scripts/find_music.py search "corporate" "cinematic buildup" "uplifting" --min 30 --max 180
-.venv/Scripts/python.exe -X utf8 <SKILL>/scripts/find_music.py download <openverse-id> --output projects/<id>/assets/music/bgm.mp3
+# 查看精选商用曲库目录并测 BGM 节拍
+.venv/Scripts/python.exe -X utf8 <SKILL>/scripts/beat_detect.py music_library/technology_digital_clouds.mp3 --start 4 --duration 45
+
+# 仅在需要补充特定真实 Foley 音效时用 --mode sfx
+.venv/Scripts/python.exe -X utf8 <SKILL>/scripts/find_music.py search --mode sfx "rain" "doorbell" "soft whoosh" --min 0.2 --max 12
 ```
 
 下载时会写入 `<output>.license.json`，记录标题、作者、授权和来源页，随项目保留。Agent 听不到音频，不能声称听感合适：提供 1–2 首候选，由用户试听后决定。商用前让用户到来源页复核授权；CC0 由上传者声明，不能保证绝对无版权争议。Freesound 文件是 hq 预览 MP3，音质可用但不是无损原文件。
@@ -88,3 +92,24 @@ Fish Audio 是团队默认配音渠道，密钥在本机仓库 `.env`。默认�
 并发（2026-11-05 实测）：同时提交 7 段时，4 段成功，3 段返回 `The generation service is busy`。批量脚本默认把所有镜头一次并发提交；某个渠道再出现 busy 时，在该模型配置的 `limits` 里加 `max_concurrent: <数量>` 限流（或临时传 `--workers`）。失败重试属于新的付费提交，需用户批准并传 `confirm_resubmit: true`。`gpt-image-2` 并发 12 张（6 路）未被限流，但可能忽略 9:16，实测文生图和图生图都返回过其他比例（1024×1536、1458×1536），出图后要核对尺寸，再做视频。
 
 工具将素材映射为 `input.media[]` 的 `first_frame` / `last_frame` / `reference_image`，并为每次任务持久化独立的 `Idempotency-Key`。整个请求（包括 Base64）不超过 1 MiB。两个分辨率按各自 `per_second_by_resolution` 费率估算，不混用报价。区分文档声明、本地契约测试通过和逐模式真实生成通过，未实测的模式不得写成已实测。
+
+## MAGI-2 与 Wan 3.0（PoYo）— 按模型能力差异化拍法
+
+不能把 Grok / H3 那套“全靠单张首帧硬撑 4 秒”的老办法直接照搬到 MAGI-2 上。接入 PoYo 后，按模型强项选对模式：
+
+### 1. MAGI-2（`relay_poyo_magi_2`，1080p 固定 \$0.08/秒，4–30 秒）
+- **双模式分工（必须按镜头类型二选一，PoYo 接口禁止混传 `image_urls` 与 `reference_image_urls`）：**
+  1. **多图参考模式（`operation: "reference_to_video"`，`reference_image_paths: [...]`，最多 10 张）—— MAGI-2 最大优势**：
+     - **适用**：需要**多角度锁定商品结构**（把产品正面、侧面、安装图一起喂进去）、**跨镜锁定同一人物+场景+商品**、或**大动作/转角运镜**（单张首帧容易侧面穿帮的镜头）。
+     - **优势**：不需要先硬画一张“完美构图首帧”，直接传真机多角度原图 + 场景/人物参考图，用提示词描述运镜与动作，MAGI-2 自己组织视角且结构一致性远高于单首帧。
+  2. **首帧 / 首尾帧模式（`operation: "image_to_video"`，`reference_image_path` + 可选 `last_frame_path`）**：
+     - **适用**：需要**精准锁死开场构图**（如特写慢推、固定机位监控视角、与上镜无缝衔接的画面）。使用首帧时 `aspect_ratio` 可传 `"auto"` 自动继承首帧比例。
+- **长镜头与时间轴能力**：支持 4–30 秒单次生成，连贯动作或两段小剧情可以直接给 6–10 秒并用时间戳/分步提示词控制，不必像 Grok/H3 那样死拆成 4 秒硬切。
+- **原生音画注意事项（2026-12-01 实测）：** MAGI-2 画质（真 1080p）与多图参考商品一致性出色，但其原生音效质感明显偏弱，且若英文提示词里提及“语音/对讲”但未限定语种，会自动生成英语对白。**实操规范**：不需要人物开口的镜头一律写明 `no speech, no voices, natural ambient sound only`，后期按单镜择优静音并用 `voice_audition.py` 成熟商业旁白 + `music_library/sfx/` 真实 Foley 混音。
+
+### 2. Wan 3.0（PoYo `relay_poyo_wan3_0_*`，2–30 秒）
+- PoYo 将 Wan 3.0 按模式拆为 3 个工具：首帧/首尾帧 `relay_poyo_wan3_0_i2v`、文生 `relay_poyo_wan3_0_t2v`、多图参考 `relay_poyo_wan3_0_ref`（另有高速档 `relay_poyo_wan3_0_prime_i2v`）。
+- 价格按分辨率阶梯（480p \$0.05/s、720p \$0.10/s、1080p \$0.20/s）：
+  - **480p（\$0.05/s）**：适合极低成本快速试动作/测镜头节奏；
+  - **720p/1080p**：适合纯刚体产品首帧保真对比；注意 1080p 下 MAGI-2（\$0.08/s）反而比 Wan 3.0（\$0.20/s）便宜一半以上。
+- 本地图片均通过 PoYo 同源免费接口 `POST /api/common/upload/base64` 自动上传换取临时 HTTPS URL（72 小时有效，0 扣费），无需外部图床。
