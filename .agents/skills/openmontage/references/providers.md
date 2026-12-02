@@ -7,7 +7,7 @@
 各渠道并存，图片和视频分别选择；持久化默认值以仓库 `relay_providers.yaml` 的 `routing.default_tools` 为准，不以本文件的历史示例代替当前配置。当前约定：
 
 - 图片：默认 **tokenshop Nano Banana 2.1**（`relay_tststs_nano_banana_2_1`，模型 `gemini-nano-banana-2.1`，¥0.08/张实测直接输出 2752×1536 2K+，支持最多 6 张多参考图 `image_to_image` 高保真图生图）；同站保留 `relay_tststs_gpt_image_2_6`（¥0.006–0.008/张，适合纯场景/概念草图），OmniaKey 保留 `relay_omniakey_nano_banana_2_1`（1K \$0.019 / 2K \$0.029）作为备用。**铁律：所有带真实商品的镜头首帧，必须走多图参考 `image_to_image`（传入真机正/侧/安装等参考图），绝不允许靠纯文字描述文生图！**
-- 视频：默认 **PoYo MAGI-2**（`relay_poyo_magi_2`，1080p 固定 \$0.08/秒，密钥变量 `POYO_API_KEY`，支持文生 / 首帧 / 首尾帧 / 最多 10 张多图参考，本地图自动经 PoYo 同源免费接口上传）；同站保留 **Wan 3.0**（`relay_poyo_wan3_0_i2v` / `t2v` / `ref` / `prime_i2v`）。旧渠道 tokenshop Grok 1.5（`relay_tststs_grok_video_1_5`）与 OmniaKey MiniMax H3（`relay_omniakey_minimax_h3`）仍保留可按需切换或恢复历史任务。
+- 视频：默认 **tokenshop Grok 1.5**（`relay_tststs_grok_video_1_5`，模型 `grok-imagine-video-1.5`，1080p ¥0.11/秒、720p ¥0.09/秒、480p ¥0.07/秒，密钥变量 `TSTSTS_MEDIA_API_KEY`，支持文生 / 首帧 / 首尾帧，1–15 秒）；同仓库保留 **PoYo MAGI-2**（`relay_poyo_magi_2`，1080p \$0.08/秒，支持多图参考）、**Wan 3.0**（`relay_poyo_wan3_0_i2v` / `t2v` / `ref` / `prime_i2v`）与 **OmniaKey MiniMax H3**（`relay_omniakey_minimax_h3`），用户点名时按需切换。
 - 配音：Fish Audio 直连（非中转站），工具 `fish_audio_tts`，密钥变量 `FISH_AUDIO_API_KEY`，详见下方「配音（Fish Audio）」。
 - 密钥只放在仓库 `.env` 或环境变量中；不写入技能、YAML、示例、日志或交付物。
 
