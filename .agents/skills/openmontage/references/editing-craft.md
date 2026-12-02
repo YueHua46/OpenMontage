@@ -21,7 +21,7 @@
 |---|---|---|---|
 | `cut` | 0s | **踩音乐强拍/鼓点、动作衔接（Match on Action）、快节奏痛点切入** | **50–60%** |
 | `dissolve` / `fade` | `0.24–0.35s` | 温和的时间流逝、同环境光影微变、结尾柔过渡 | **15–20%** |
-| `smooth_left` / `slide_left` / `blur` | `0.20–0.28s` | 功能切换、高能量产品演示推进 | **15%** |
+| `smooth_left` / `slide_left` / `blur` | `0.20–0.28s` | 功能切换、高能量产品演示推进（可配极轻 `transition_sfx` 转场气声） | **15%** |
 | `zoom_in` | `0.22–0.28s` | **手部触屏/按键 → 瞬间冲进全屏高清画面** | 按需 1–2 次 |
 | `dip_white` / `dip_black` | `0.32–0.42s` | **仅用于大幕转折**：痛点 → 解决方案揭晓；功能演示 → 结尾品牌定格 | **全片 1–2 次** |
 
@@ -29,17 +29,20 @@
 
 ---
 
-## 3. 声音设计三总线架构（原生 AI 环境音优先，严禁外挂假音效！）
+## 3. 声音设计三总线架构（画面声音交由 AI 原生发挥，仅转场允许极轻气声）
 
-`assemble.py` v2.0 内置 3 条独立广播级音轨总线，**彻底禁止后期外挂素材库音效（如硬贴雨声、门铃、点击声、转场 whoosh 气声）**——硬贴的外挂音效几乎必然与画面物理动作脱节，听感非常膈应，所有环境音与动作声必须交由视频生成模型（Grok 1.5 / MiniMax H3 / Wan 3.0 / MAGI-2）在生成视频时**原生音画同步发挥**：
+`assemble.py` v2.0 内置 3 条独立广播级音轨总线，核心边界非常明确：
+- **严禁后期硬塞画面内场景/物理音效**（雨声、门铃声、脚步声、按键/点击声、提示音、开关门、水流等）——后期外挂几乎必然和画面物理节奏脱节，听感很膈应，这类声音**必须交由 AI 视频模型（Grok 1.5 / MiniMax H3 / Wan 3.0 / MAGI-2）原生同步发挥**；
+- **允许保留克制的剪辑转场专用气声（`transition_sfx`）**——仅贴在 `smooth_left` / `slide_left` / `zoom_in` / `dip_white` 等后期视觉转场瞬间（`-22` 到 `-26 dB` 极轻点缀），因为转场发生在剪辑层。
 
 1. **Bus 1：成熟商业人声（Voiceover / Dialogue，−16 LUFS）**
    - `voice_audition.py` 自动裁掉首尾死寂并做广播级人声润色（85Hz 高通去闷、2.8kHz 清晰度微提、平滑压缩）。
    - 监控对讲/电话传声直接加 `"effect": "speaker"`，自动套用真实 340Hz–3.2kHz 扬声器带通滤波 + 微反射。
-2. **Bus 2：AI 视频原生环境音与动作声（Native AI Audio，默认保留）**
-   - 在写视频提示词时，明确要求视频模型输出与画面物理一致的真实环境音与动作声（例如 `natural realistic ambient sound and synchronized sound effects only, no speech, no voices, no background music`）。
+2. **Bus 2：AI 视频原生环境音与动作声（Native AI Audio）+ 可选转场专用气声（`transition_sfx`）**
+   - 在写视频提示词时，明确引导模型原生生成贴合画面的真实环境音与动作声（例如 `natural realistic ambient sound and synchronized sound effects matching the action, no speech, no voices, no background music`）。
    - `edit.json` 默认开启 `"clip_audio": true`：当片子有旁白时，`assemble.py` 自动将每段视频的原声设为自然环境底床（`"audio_mode": "bed"`，约 −23.5 LUFS），保留雨滴打在机身上的真实同步声、户外微风、操作轻响等原声质感；支持通过 `"audio_lead"` / `"audio_trail"` 做自然 J-cut / L-cut，并在关键感官镜开头留出 `0.4–0.7s` 无旁白呼吸窗。
-   - **仅在某段原片经检测确实有杂音、破音或乱入英文人声时**，才对该单镜单独设置 `"audio_mode": "mute"`，绝不一刀切静音再去硬贴假音效。
+   - **仅在某段原片经检测确实有杂音、破音或乱入外语人声时**，才对该单镜单独设置 `"audio_mode": "mute"`，绝不一刀切静音再去硬塞素材库假音效。
+   - 如使用了 `smooth_left` / `zoom_in` 等动感转场，可按需配置 `"transition_sfx": {"file": "music_library/sfx/whoosh_soft.mp3", "volume_db": -24}` 轻垫一层转场空气感（只作用于非 `cut`/`dissolve` 转场）。
 3. **Bus 3：录音室商用 BGM（Vocal-Pocket EQ + 智能人声侧链避让）**
    - `assemble.py` 会自动给 BGM 切出 **人声声学槽（−3.5 dB @ 2.4 kHz `vocal_pocket_eq: true`）**，保留低音律动与高频光泽，却绝不跟人声打架；
    - 侧链避让（`"duck": true`）采用**电影级平缓参数（`attack=180ms, release=1400ms, ratio=2.2, knee=6`）**，绝不使用快抽蓄参数，杜绝句间配乐乱跳/抽搐感；
@@ -81,6 +84,7 @@
     { "file": "assets/audio/vo01.wav", "at": "hook_pain", "offset": 0.15 },
     { "file": "assets/audio/vo08.wav", "at": "rain_ip66", "offset": 0.70 }
   ],
+  "transition_sfx": { "file": "music_library/sfx/whoosh_soft.mp3", "volume_db": -24 },
   "bgm": {
     "file": "music_library/technology_digital_clouds.mp3",
     "in": 4.0, "target_lufs": -25.5, "fade_in": 0.7, "fade_out": 1.8,

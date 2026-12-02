@@ -17,9 +17,10 @@ Key enterprise features (100% backward-compatible with v1 edit.json):
   smooth zoom ("ken_burns": {"from": 1.0, "to": 1.22, "cx": 0.45, "cy": 0.62}).
 - Unified filmic color grading ("grade": "clean_jp_commercial|crisp_tech|warm_lifestyle|none").
 - Native AI video audio preservation ("audio_mode": "bed|keep|mute") + J-cut / L-cut ("audio_lead", "audio_trail").
-- 3-bus broadcast audio mix (NO artificial external stock SFX / transition whooshes):
+- 3-bus broadcast audio mix (NO pasted diegetic scene SFX like rain/doorbell/clicks):
     Bus 1: Voiceover / dialogue (-16 LUFS, zero-overlap guard, supports "effect": "speaker")
     Bus 2: Native AI video ambient & synchronized action audio (from the generated video clips themselves)
+           + optional subtle edit-only transition whoosh ("transition_sfx" on non-cut/non-dissolve transitions)
     Bus 3: Studio BGM from music_library/ with vocal-pocket mid-scoop EQ (-3.5 dB @ 2.4 kHz),
            smooth sidechain ducking under speech, and natural swell in pauses/outro.
 - Exact overlap-aware timeline marks ({{<label>.start}}, {{<label>.duration}}, {{<label>.end}})
@@ -331,10 +332,26 @@ def build_audio_mix(
     if collisions:
         sys.exit("ABORTED: Voiceover timing error! Fix edit.json before rendering:\n" + "\n".join(collisions))
 
-    # External stock SFX & transition_sfx are disabled by design:
-    # let the AI video model generate natural, frame-synchronized ambient & action sounds natively.
-    if edit.get("sfx") or edit.get("transition_sfx"):
-        print("[INFO] Ignoring external sfx/transition_sfx: rely on native AI video audio instead.", file=sys.stderr)
+    # External diegetic scene SFX (rain/doorbell/clicks/etc.) are disabled by design:
+    # let the AI video model generate natural, frame-synchronized scene & action sounds natively.
+    if edit.get("sfx"):
+        print("[INFO] Ignoring external scene sfx[]: let the AI video model generate scene/action sounds natively.", file=sys.stderr)
+
+    # Optional subtle edit-only transition accent (whoosh) on non-cut/non-dissolve visual transitions
+    tr_sfx_cfg = edit.get("transition_sfx")
+    if tr_sfx_cfg and tr_sfx_cfg.get("file"):
+        tr_src = resolve_media(proj, tr_sfx_cfg["file"])
+        if tr_src.is_file():
+            tr_vol = float(tr_sfx_cfg.get("volume_db", -24.0))
+            tr_wav = temp / "tr_accent.wav"
+            ff("-i", tr_src, "-t", "0.5", "-vn", "-af", f"volume={tr_vol:.1f}dB", "-ar", 48000, "-ac", 2, tr_wav)
+            for p in pictures[1:]:
+                if p["transition_type"] not in ("cut", "dissolve", "fade"):
+                    ambient_tracks.append({
+                        "path": str(tr_wav), "role": "sfx", "volume": 1.0,
+                        "start_seconds": max(0.0, p["start"] - 0.08),
+                        "fade_in_seconds": 0.01, "fade_out_seconds": 0.06,
+                    })
 
     registry.discover()
     mixer = registry.get("audio_mixer")
