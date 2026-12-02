@@ -19,7 +19,7 @@ description: >-
    - 读 `references/failure-modes.md` 与 **`references/directing-playbook.md`**（企业级分镜节奏、运镜交替矩阵、一镜多切、AI 原生特效原则）；
    - 按画面观感从 `references/styles/` 选风格模板；
    - **按商品类型查 `references/categories/README.md`**：命中已有品类（例如安防监控摄像头读 `references/categories/security-camera.md`）时，完整加载该品类的结构、尺度、视角与拍法规范；做其他尚无专属文件的品类时，直接按通用物理与尺度规则执行，不硬套无关品类。
-   - **剪辑、配乐、排版与验收前必读 `references/compose.md`、`references/editing-craft.md`、`references/motion-design.md`、`references/anti-ai-polish.md` 和 `references/director-qc.md`**（0 元预演、专业转场、J/L-cut、四总线混音、去满屏胶囊排版与十项死刑门禁）。
+   - **剪辑、配乐、排版与验收前必读 `references/compose.md`、`references/editing-craft.md`、`references/motion-design.md`、`references/anti-ai-polish.md` 和 `references/director-qc.md`**（0 元预演、专业转场、J/L-cut、三总线原生混音、严禁外挂假音效、去满屏胶囊排版与十项死刑门禁）。
 3. 运行 `<PY> -m tools.relay route` 确认默认渠道。接入或切换渠道按 `references/providers.md` 处理，不启动成片流水线或付费测试。
 
 ## 更新
@@ -49,7 +49,7 @@ description: >-
 4. **批量生成：** 把镜头写成 spec，用 `scripts/batch_generate.py`：先生成首帧并逐张检查，再生成视频（`--dry-run` 可预览）。它已处理费用记录、并发提交和跳过已有文件；多条片子用 `--project v1 v2 v3` 一次并发跑完。
 5. **检查：** 用 `scripts/qc_media.py <目录> --sheets <目录>` 测尺寸、解码、切镜和有声区间，再看抽帧表；用 ASR 核对台词，异常片段先自行分段复核。偏差如实报告，在已有授权和预算内处理，不把 Agent 可完成的检查交还用户。
 6. **素材确认：** 把原片首尾相接的试听版交给用户；默认确认后才合成。用户已明确委托 Agent 自主审片并合成时，完成客观检查、保留异常记录后按委托推进，不因用户尚未试听音色而停工；无授权的付费生成仍不能执行。
-7. **企业级精剪与合成：** 严格按 `references/editing-craft.md` 与 `references/motion-design.md` 编写 `edit.json` 和 `overlay.html`/`overlay.js`（砍掉 AI 首尾发呆帧、严禁强行慢放、按节奏搭配转场与 J-cut/L-cut、四总线混音加人声声学槽与环境音呼吸窗、统一商业调色与细微胶片颗粒、**严禁满屏右上角胶囊模板与代码假追踪框**），用 `scripts/assemble.py` 和 `scripts/render.py` 输出 `renders/final.mp4`，保留原片。
+7. **企业级精剪与合成：** 严格按 `references/editing-craft.md` 与 `references/motion-design.md` 编写 `edit.json` 和 `overlay.html`/`overlay.js`（砍掉 AI 首尾发呆帧、严禁强行慢放、按节奏搭配转场与 J-cut/L-cut、三总线混音默认保留 AI 视频原生环境音并严禁后期硬贴外挂音效、统一商业调色与细微胶片颗粒、**严禁满屏右上角胶囊模板与代码假追踪框**），用 `scripts/assemble.py` 和 `scripts/render.py` 输出 `renders/final.mp4`，保留原片。
 8. **导演十项死刑门禁验收：** 对成片跑 `qc_media.py` 并抽帧，做整片 ASR 复核，并逐条通过 `references/director-qc.md` 的十项商业成片门禁（任意一条“有点尬、像 PPT、配音像动漫、环境音被盖死”即打回重剪，绝不敷衍交片），写 `render_report`、`final_review` 和 compose 检查点。发布阶段只在用户要求时执行。
 
 第 2 步的创意和费用授权必须落实；第 3、6 步默认等待用户确认，但用户已明确委托 Agent 自主验收或表示声音问题以后反馈时，以该委托为准，不重复索取同一确认。保留原片和真实审查结论，不能用委托掩盖缺陷或扩大预算。首帧有明显问题时先报告，在已有授权内修正后再生成对应视频。
@@ -129,6 +129,6 @@ Agent 宿主会把看过的每张图以 base64 留在对话历史里并在后续
 
 ### 正常剪辑与合法后期的范围
 
-- 专业商业剪辑手法：节奏裁剪（砍掉 AI 首尾发呆帧）、按节拍切镜、合法 FFmpeg `xfade` 转场（叠化、轻滑、推进、大幕微闪）、J-cut/L-cut 音画错位、统一商业调色与细微胶片颗粒、四总线广播级混音（人声声学槽 EQ + 侧链避让 + Foley 呼吸窗）、以及保持比例的全画面输出缩放或干净的二次构图裁切（`crop_zoom`）。
+- 专业商业剪辑手法：节奏裁剪（砍掉 AI 首尾发呆帧）、按节拍切镜、合法 FFmpeg `xfade` 转场（叠化、轻滑、推进、大幕微闪）、J-cut/L-cut 音画错位、统一商业调色与细微胶片颗粒、三总线广播级混音（成熟商业旁白 + AI 视频原生环境音底床 + 人声声学槽 EQ 与侧链避让商用 BGM，**严禁后期外挂硬贴素材库假音效或转场 whoosh 气声**）、以及保持比例的全画面输出缩放或干净的二次构图裁切（`crop_zoom`）。
 - **视觉特效与字幕边界：** 清晰克制的商业字幕与品牌标题排版属于合法后期；但**严禁用 HTML/CSS/SVG 硬编码坐标或外挂 OpenCV/YOLO 在 AI 画面上叠“假 AI 识别框 / 假雷达 / 微信对话气泡”**——智能识别等视觉特效必须由前沿视频模型原生生成，或用纯镜头语言表达。
 - 单独授权的原素材去角标，仅限处理该原素材的指定角标，不能扩大到修改模型生成的商品结构或控件。独立委托的三维动画/特效创作与“修补生成缺陷”分开处理，不得借口规避本禁令。

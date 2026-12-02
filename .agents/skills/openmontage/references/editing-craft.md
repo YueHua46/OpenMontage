@@ -9,7 +9,7 @@
 任何新项目在花 1 分钱生成 AI 视频前，必须完成 3 步零成本门禁：
 1. **成熟商业音色试听（`voice_audition.py audition`）**：严禁盲选二次元/Vtuber 公共音色！先生成 2–3 条 5 秒成熟播音试听样音，由人耳选定后再生成全篇旁白。
 2. **精选商用曲库定曲 + 节拍分析（`music_library/` + `beat_detect.py`）**：严禁盲用 Freesound 业余循环当商业 BGM！从仓库 `music_library/`（30+ 首 Mixkit/BGMer 免署名录音室曲目）中按情绪定曲，用 `beat_detect.py` 测出真实 BPM 与强拍（`downbeats`）。
-3. **0 元动态预演（`animatic.py`）**：用首帧图 + 已确认旁白 + 曲库 BGM + 真实转场和音效，10 秒渲染 `review/animatic_preview.mp4`。**配音、BGM、节奏、信息密度全在花视频费前锁定！**
+3. **0 元动态预演（`animatic.py`）**：用首帧图 + 已确认旁白 + 曲库 BGM + 真实转场，10 秒渲染 `review/animatic_preview.mp4`。**配音、BGM、节奏、信息密度全在花视频费前锁定！**
 
 ---
 
@@ -21,7 +21,7 @@
 |---|---|---|---|
 | `cut` | 0s | **踩音乐强拍/鼓点、动作衔接（Match on Action）、快节奏痛点切入** | **50–60%** |
 | `dissolve` / `fade` | `0.24–0.35s` | 温和的时间流逝、同环境光影微变、结尾柔过渡 | **15–20%** |
-| `smooth_left` / `slide_left` / `blur` | `0.20–0.28s` | 功能切换、高能量产品演示推进（配极轻 `whoosh` 气声） | **15%** |
+| `smooth_left` / `slide_left` / `blur` | `0.20–0.28s` | 功能切换、高能量产品演示推进 | **15%** |
 | `zoom_in` | `0.22–0.28s` | **手部触屏/按键 → 瞬间冲进全屏高清画面** | 按需 1–2 次 |
 | `dip_white` / `dip_black` | `0.32–0.42s` | **仅用于大幕转折**：痛点 → 解决方案揭晓；功能演示 → 结尾品牌定格 | **全片 1–2 次** |
 
@@ -29,20 +29,18 @@
 
 ---
 
-## 3. 声音设计四总线架构（为什么专业广告听着高级？）
+## 3. 声音设计三总线架构（原生 AI 环境音优先，严禁外挂假音效！）
 
-`assemble.py` v2.0 内置 4 条独立广播级音轨总线：
+`assemble.py` v2.0 内置 3 条独立广播级音轨总线，**彻底禁止后期外挂素材库音效（如硬贴雨声、门铃、点击声、转场 whoosh 气声）**——硬贴的外挂音效几乎必然与画面物理动作脱节，听感非常膈应，所有环境音与动作声必须交由视频生成模型（Grok 1.5 / MiniMax H3 / Wan 3.0 / MAGI-2）在生成视频时**原生音画同步发挥**：
 
 1. **Bus 1：成熟商业人声（Voiceover / Dialogue，−16 LUFS）**
    - `voice_audition.py` 自动裁掉首尾死寂并做广播级人声润色（85Hz 高通去闷、2.8kHz 清晰度微提、平滑压缩）。
    - 监控对讲/电话传声直接加 `"effect": "speaker"`，自动套用真实 340Hz–3.2kHz 扬声器带通滤波 + 微反射。
-2. **Bus 2：真实环境音与 Foley 音效（Sound-First 呼吸窗）**
-   - **绝对不要全片静音又把 Foley 埋在 −18 dB 下听不见！**
-   - **J-cut / L-cut（音画错位）**：在雨镜（IP66 防水）、门铃、触屏点击前，让音效**提前 `0.25–0.55s` 进场**（或在镜头开头留出 **`0.5–0.8s` 无旁白纯环境音呼吸窗**），再进人声！
-   - 使用 `"target_lufs"` 精准控制 Foley 响度（如大雨声设 `"target_lufs": -19`，门铃声 `"target_lufs": -17`），保证人耳一听就真、绝不被旁白淹没；也可以对单个环境音优秀的视频镜头设 `"audio_mode": "bed"` + `"audio_lead": 0.35` 保留原声做 J-cut！
-3. **Bus 3：克制转场气声（`transition_sfx`）**
-   - 可在 `edit.json` 配 `"transition_sfx": {"file": "music_library/sfx/whoosh_soft.mp3", "volume_db": -22}`，自动在非 `cut`/`dissolve` 的动感转场点轻垫一层高级空气感（切忌过大喧宾夺主）。
-4. **Bus 4：录音室商用 BGM（Vocal-Pocket EQ + 智能人声侧链避让）**
+2. **Bus 2：AI 视频原生环境音与动作声（Native AI Audio，默认保留）**
+   - 在写视频提示词时，明确要求视频模型输出与画面物理一致的真实环境音与动作声（例如 `natural realistic ambient sound and synchronized sound effects only, no speech, no voices, no background music`）。
+   - `edit.json` 默认开启 `"clip_audio": true`：当片子有旁白时，`assemble.py` 自动将每段视频的原声设为自然环境底床（`"audio_mode": "bed"`，约 −23.5 LUFS），保留雨滴打在机身上的真实同步声、户外微风、操作轻响等原声质感；支持通过 `"audio_lead"` / `"audio_trail"` 做自然 J-cut / L-cut，并在关键感官镜开头留出 `0.4–0.7s` 无旁白呼吸窗。
+   - **仅在某段原片经检测确实有杂音、破音或乱入英文人声时**，才对该单镜单独设置 `"audio_mode": "mute"`，绝不一刀切静音再去硬贴假音效。
+3. **Bus 3：录音室商用 BGM（Vocal-Pocket EQ + 智能人声侧链避让）**
    - `assemble.py` 会自动给 BGM 切出 **人声声学槽（−3.5 dB @ 2.4 kHz `vocal_pocket_eq: true`）**，保留低音律动与高频光泽，却绝不跟人声打架；
    - 侧链避让（`"duck": true`）采用**电影级平缓参数（`attack=180ms, release=1400ms, ratio=2.2, knee=6`）**，绝不使用快抽蓄参数，杜绝句间配乐乱跳/抽搐感；
    - **人声零重叠硬门禁（`min_vo_gap: 0.25`）**：`assemble.py` 会逐句实测时长并打印 `Voiceover Timing Audit` 表，只要任意两句人声重叠、间距 `< 0.25s` 或超出片尾总长，脚本直接强制报错中止，绝不带病渲染！
@@ -65,28 +63,24 @@
   "height": 1080,
   "grade": "clean_jp_commercial",
   "grain": true,
-  "clip_audio": false,
+  "clip_audio": true,
   "segments": [
     { "clip": "s01a", "in": 0.0,  "out": 1.4, "label": "hook_pain" },
     { "clip": "s01b", "in": 0.35, "out": 3.4, "label": "sol_wide",
       "transition": { "type": "dip_white", "duration": 0.32 } },
-    { "clip": "s03",  "in": 0.25, "out": 1.9, "label": "touch_tap", "speed": 1.15,
+    { "clip": "s03",  "in": 0.25, "out": 1.9, "label": "touch_tap",
       "transition": { "type": "smooth_left", "duration": 0.24 } },
     { "clip": "s04",  "in": 0.2,  "out": 4.2, "label": "plate_4mp",
       "ken_burns": { "from": 1.0, "to": 1.24, "cx": 0.45, "cy": 0.62 },
       "transition": { "type": "zoom_in", "duration": 0.24 } },
     { "clip": "s08",  "in": 0.2,  "out": 4.0, "label": "rain_ip66",
+      "audio_mode": "bed", "audio_lead": 0.25,
       "transition": { "type": "dissolve", "duration": 0.28 } }
   ],
   "voiceover": [
     { "file": "assets/audio/vo01.wav", "at": "hook_pain", "offset": 0.15 },
     { "file": "assets/audio/vo08.wav", "at": "rain_ip66", "offset": 0.70 }
   ],
-  "sfx": [
-    { "file": "music_library/sfx/rain.mp3", "at": "rain_ip66", "offset": -0.30,
-      "in": 0.5, "out": 4.8, "target_lufs": -18.5, "fade_in": 0.35, "fade_out": 0.45 }
-  ],
-  "transition_sfx": { "file": "music_library/sfx/whoosh_soft.mp3", "volume_db": -22 },
   "bgm": {
     "file": "music_library/technology_digital_clouds.mp3",
     "in": 4.0, "target_lufs": -25.5, "fade_in": 0.7, "fade_out": 1.8,

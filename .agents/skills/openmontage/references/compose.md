@@ -45,8 +45,7 @@
 3. **写 `edit.json` v2.0（详见 `references/editing-craft.md` 与 `scripts/assemble.py`）**：
    - 合理混用 `cut`（踩拍/动作匹配）、`dissolve`、`smooth_left`/`slide_left`、`zoom_in`、`dip_white`（仅大幕转折）；
    - 开启统一商业调色（如 `"grade": "clean_jp_commercial"`）与细微胶片颗粒（`"grain": true`）消除镜头割裂；
-   - 按镜头设 `"audio_mode": "keep" | "bed" | "mute"` 并用 `"audio_lead"` / `"audio_trail"` 做 J-cut/L-cut；
-   - 雨声/门铃/点击等 Foley 用 `"target_lufs"` 保证清晰可闻，并在关键感官镜前留出 `0.4–0.7s` 声音呼吸窗；
+   - 默认开启 `"clip_audio": true` 保留 AI 视频模型自带的原生环境音与动作声（有旁白时自动走 `"bed"` 环境底床），支持 `"audio_lead"` / `"audio_trail"` 做 J-cut/L-cut，并在关键感官镜前留出 `0.4–0.7s` 声音呼吸窗；**严禁后期外挂硬贴素材库音效或转场气声**（仅单个原片有杂音/乱入人声时才单独设 `"audio_mode": "mute"`）；
    - BGM 只选 `music_library/` 录音室商曲，自动开启 `"vocal_pocket_eq": true` 与 `"duck": true` 人声侧链避让。
 4. **视觉克制排版（详见 `references/motion-design.md`）**：
    - **严禁满屏右上角胶囊模板**（至少 40% 镜头零角标纯画面，仅 3–4 个硬卖点用差异化极简大字/印章点题）；

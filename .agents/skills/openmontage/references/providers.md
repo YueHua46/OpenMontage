@@ -49,17 +49,14 @@ Fish Audio 是团队默认配音渠道，密钥在本机仓库 `.env`。默认�
 
 同一段英文用付费 `s2.1-pro` 时比免费版更慢（84 字符为 5.64 秒，免费版 4.94 秒）。写分镜时按每秒约 2.4 个英文词估算，生成后逐句用 `ffprobe` 核对时长；超出时交给用户决定改时长、改词或调语速，不擅自处理。`prosody: {"speed": 1.1}` 能传到 Fish，但 2026-11-06 实测各句时长变化从 -17% 到 +2%，不能当作精确的倍速；每句首尾约有 0.15 秒静音，核算时长时用 `silencedetect` 扣除。
 
-## 背景音乐与 Foley 音效（精选商用曲库优先，严禁盲用 Freesound 当 BGM）
+## 背景音乐（精选商用曲库优先，严禁盲用 Freesound 与外挂假音效）
 
 - **背景音乐（BGM）铁律：** **严禁**让 Agent 从 Freesound/Openverse 盲搜业余循环乐直接当商业成片 BGM（尤其是 `"corporate"` / `"uplifting"` 罐头词）。默认**必须从仓库精选曲库 `music_library/`**（已收录 30 首 Mixkit Stock Music Free License & 日本 BGMer 录音室级免署名可商用曲目，分类清单见 `music_library/CATALOG.md`）中按片子风格挑选 2–3 首候选供用户确认，并用 `scripts/beat_detect.py` 提取节拍做卡点剪辑。
-- **Foley / 转场音效（SFX）：** 优先使用仓库内置商用音效库 `music_library/sfx/`（已备齐 `rain.mp3`、`doorbell.mp3`、`whoosh_soft.mp3`、`click_tactile.mp3`、`chime_alert.mp3`）；需要额外专项真实声效时，可用 `find_music.py search --mode sfx` 检索 Openverse CC0 真实 Foley（注意下载时自动保留 `.license.json` 版权记录）：
+- **环境音与动作声铁律：** **彻底禁止后期外挂素材库音效（如硬贴雨声、门铃、点击声、转场 whoosh 气声）**，所有画面环境音与动作声一律交给视频生成模型原生发挥，后期默认保留视频原声作柔和环境底床（仅对有杂音或乱入人声的单镜单独静音）。
 
 ```powershell
 # 查看精选商用曲库目录并测 BGM 节拍
 .venv/Scripts/python.exe -X utf8 <SKILL>/scripts/beat_detect.py music_library/technology_digital_clouds.mp3 --start 4 --duration 45
-
-# 仅在需要补充特定真实 Foley 音效时用 --mode sfx
-.venv/Scripts/python.exe -X utf8 <SKILL>/scripts/find_music.py search --mode sfx "rain" "doorbell" "soft whoosh" --min 0.2 --max 12
 ```
 
 下载时会写入 `<output>.license.json`，记录标题、作者、授权和来源页，随项目保留。Agent 听不到音频，不能声称听感合适：提供 1–2 首候选，由用户试听后决定。商用前让用户到来源页复核授权；CC0 由上传者声明，不能保证绝对无版权争议。Freesound 文件是 hq 预览 MP3，音质可用但不是无损原文件。
@@ -105,7 +102,7 @@ Fish Audio 是团队默认配音渠道，密钥在本机仓库 `.env`。默认�
   2. **首帧 / 首尾帧模式（`operation: "image_to_video"`，`reference_image_path` + 可选 `last_frame_path`）**：
      - **适用**：需要**精准锁死开场构图**（如特写慢推、固定机位监控视角、与上镜无缝衔接的画面）。使用首帧时 `aspect_ratio` 可传 `"auto"` 自动继承首帧比例。
 - **长镜头与时间轴能力**：支持 4–30 秒单次生成，连贯动作或两段小剧情可以直接给 6–10 秒并用时间戳/分步提示词控制，不必像 Grok/H3 那样死拆成 4 秒硬切。
-- **原生音画注意事项（2026-12-01 实测）：** MAGI-2 画质（真 1080p）与多图参考商品一致性出色，但其原生音效质感明显偏弱，且若英文提示词里提及“语音/对讲”但未限定语种，会自动生成英语对白。**实操规范**：不需要人物开口的镜头一律写明 `no speech, no voices, natural ambient sound only`，后期按单镜择优静音并用 `voice_audition.py` 成熟商业旁白 + `music_library/sfx/` 真实 Foley 混音。
+- **原生音画注意事项（2026-12-01 实测）：** MAGI-2 画质（真 1080p）与多图参考商品一致性出色，但若英文提示词里提及“语音/对讲”而未限定语种，会自动生成英语对白。**实操规范**：不需要人物开口的镜头一律写明 `no speech, no voices, natural realistic ambient sound only`，后期默认保留自然原生环境音，仅对乱入外语或有杂音的单镜静音（严禁后期硬贴外挂假音效）。
 
 ### 2. Wan 3.0（PoYo `relay_poyo_wan3_0_*`，2–30 秒）
 - PoYo 将 Wan 3.0 按模式拆为 3 个工具：首帧/首尾帧 `relay_poyo_wan3_0_i2v`、文生 `relay_poyo_wan3_0_t2v`、多图参考 `relay_poyo_wan3_0_ref`（另有高速档 `relay_poyo_wan3_0_prime_i2v`）。

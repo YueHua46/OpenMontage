@@ -2,7 +2,7 @@
 """Enterprise commercial editing & mixing engine for OpenMontage.
 
 Turns an edit.json timeline into a color-harmonized, seamlessly transitioned
-HyperFrames workspace + 4-bus broadcast audio mix (ready for render.py).
+HyperFrames workspace + 3-bus broadcast audio mix (ready for render.py).
 
 Run from the OpenMontage repo with its venv:
   python -X utf8 <skill>/scripts/assemble.py --project <id> --edit edit.json [--workspace hyperframes]
@@ -16,12 +16,11 @@ Key enterprise features (100% backward-compatible with v1 edit.json):
 - Sub-clip punch-in framing ("crop_zoom": 1.25, "focus": [0.5, 0.5]) and purposeful
   smooth zoom ("ken_burns": {"from": 1.0, "to": 1.22, "cx": 0.45, "cy": 0.62}).
 - Unified filmic color grading ("grade": "clean_jp_commercial|crisp_tech|warm_lifestyle|none").
-- Per-clip native audio ("audio_mode": "keep|bed|mute") + J-cut / L-cut ("audio_lead", "audio_trail").
-- 4-bus broadcast audio mix:
-    Bus 1: Voiceover / dialogue (-16 LUFS, supports "effect": "speaker")
-    Bus 2: Diegetic Foley / SFX (audible ambient + tactile accents)
-    Bus 3: Optional transition sound accents ("transition_sfx")
-    Bus 4: Studio BGM from music_library/ with vocal-pocket mid-scoop EQ (-3.5 dB @ 2.4 kHz),
+- Native AI video audio preservation ("audio_mode": "bed|keep|mute") + J-cut / L-cut ("audio_lead", "audio_trail").
+- 3-bus broadcast audio mix (NO artificial external stock SFX / transition whooshes):
+    Bus 1: Voiceover / dialogue (-16 LUFS, zero-overlap guard, supports "effect": "speaker")
+    Bus 2: Native AI video ambient & synchronized action audio (from the generated video clips themselves)
+    Bus 3: Studio BGM from music_library/ with vocal-pocket mid-scoop EQ (-3.5 dB @ 2.4 kHz),
            smooth sidechain ducking under speech, and natural swell in pauses/outro.
 - Exact overlap-aware timeline marks ({{<label>.start}}, {{<label>.duration}}, {{<label>.end}})
   so overlays and audio stay frame-locked across transitions.
@@ -176,8 +175,10 @@ def compute_timeline(edit: dict, source: Path) -> tuple[list[dict], list[dict], 
             }
             pictures.append(pic)
 
-            # Native clip audio with per-clip audio_mode + J-cut/L-cut support
-            default_mode = "keep" if edit.get("clip_audio", True) else "mute"
+            # Native clip audio: default to natural ambient "bed" when voiceover exists so AI-generated
+            # sound stays synchronized without overpowering narration; "keep" when no VO.
+            has_vo = bool(edit.get("voiceover"))
+            default_mode = ("bed" if has_vo else "keep") if edit.get("clip_audio", True) else "mute"
             if seg.get("mute"):
                 audio_mode = "mute"
             else:
@@ -233,21 +234,22 @@ def build_audio_mix(
     speech_lufs: float,
     target_lufs: float,
 ) -> None:
-    """Build 4-bus broadcast audio mix: speech + Foley/SFX + transition ticks + mid-scooped ducked BGM."""
+    """Build 3-bus broadcast audio mix: voiceover + native AI clip ambient + mid-scooped ducked BGM."""
     temp.mkdir(parents=True, exist_ok=True)
     primary_tracks: list[dict] = []
-    sfx_tracks: list[dict] = []
+    ambient_tracks: list[dict] = []
 
-    # Bus 1a: Native clip audio (voice or ambient bed)
+    # Bus 2 (or Bus 1a for on-camera dialogue): Native AI video clip audio
     for k, s in enumerate(sounds):
         path = source / f"{s['clip']}.mp4"
+        clip_lufs = lufs(path, s["in"], s["out"])
         if s["volume_db"] is not None:
             gain = float(s["volume_db"])
         elif s["role"] == "bed":
-            # Ambient bed clearly audible (e.g. rain/outdoor), normalized to around -22 LUFS
-            gain = max(-20.0, min(8.0, (speech_lufs - 7.5) - lufs(path, s["in"], s["out"])))
+            # Only lift audible native ambient sound (avoid amplifying near-silent hiss < -48 LUFS)
+            gain = 0.0 if clip_lufs < -48.0 else max(-20.0, min(8.0, (speech_lufs - 7.5) - clip_lufs))
         else:
-            gain = max(-14.0, min(10.0, speech_lufs - lufs(path, s["in"], s["out"])))
+            gain = 0.0 if clip_lufs < -48.0 else max(-14.0, min(10.0, speech_lufs - clip_lufs))
         out = temp / f"s{k:02d}.wav"
         ff("-ss", s["in"], "-t", round(s["out"] - s["in"], 3), "-i", path, "-vn",
            "-af", f"volume={gain:.1f}dB", "-ar", 48000, "-ac", 2, out)
@@ -259,7 +261,7 @@ def build_audio_mix(
             "fade_in_seconds": s["fade_in"],
             "fade_out_seconds": s["fade_out"],
         }
-        (primary_tracks if s["role"] == "voice" else sfx_tracks).append(entry)
+        (primary_tracks if s["role"] == "voice" else ambient_tracks).append(entry)
 
     # Bus 1b: Extra audio extracted from video clips
     for k, x in enumerate(edit.get("extra_audio", [])):
@@ -329,57 +331,10 @@ def build_audio_mix(
     if collisions:
         sys.exit("ABORTED: Voiceover timing error! Fix edit.json before rendering:\n" + "\n".join(collisions))
 
-    # Bus 2: Independent Foley / SFX files (normalized cleanly when target_lufs given, or explicit volume_db)
-    for k, fx in enumerate(edit.get("sfx", [])):
-        fx_path = resolve_media(proj, fx["file"])
-        fx_out = temp / f"sfx{k:02d}.wav"
-        fx_args = []
-        if fx.get("in") is not None:
-            fx_args += ["-ss", str(fx["in"])]
-        fx_args += ["-i", fx_path]
-        if fx.get("out") is not None:
-            fx_dur = float(fx["out"]) - float(fx.get("in") or 0.0)
-            fx_args += ["-t", str(round(fx_dur, 3))]
-        # Render raw trimmed first if target_lufs requested so rain/doorbell is never buried!
-        if fx.get("target_lufs") is not None:
-            fx_raw = temp / f"sfx{k:02d}_raw.wav"
-            ff(*fx_args, "-vn", "-ar", 48000, "-ac", 2, fx_raw)
-            gain = max(-24.0, min(14.0, float(fx["target_lufs"]) - lufs(fx_raw)))
-            fx_chain = f"volume={gain:.1f}dB"
-            if fx.get("effect") == "speaker":
-                fx_chain = f"{SPEAKER_FILTER},{fx_chain}"
-            ff("-i", fx_raw, "-af", fx_chain, "-ar", 48000, "-ac", 2, fx_out)
-        else:
-            fx_vol = float(fx.get("volume_db", -12.0))
-            fx_chain = f"volume={fx_vol:.1f}dB"
-            if fx.get("effect") == "speaker":
-                fx_chain = f"{SPEAKER_FILTER},{fx_chain}"
-            ff(*fx_args, "-vn", "-af", fx_chain, "-ar", 48000, "-ac", 2, fx_out)
-        at_start = marks[fx["at"]]["start"] if fx.get("at") in marks else 0.0
-        target_bus = primary_tracks if fx.get("bus") == "primary" else sfx_tracks
-        target_bus.append({
-            "path": str(fx_out), "role": "primary" if fx.get("bus") == "primary" else "sfx",
-            "volume": 1.0,
-            "start_seconds": max(0.0, at_start + float(fx.get("offset", 0.0))),
-            "fade_in_seconds": float(fx.get("fade_in", 0.02)),
-            "fade_out_seconds": float(fx.get("fade_out", 0.08)),
-        })
-
-    # Bus 3: Optional subtle transition accents on non-cut transitions
-    tr_sfx_cfg = edit.get("transition_sfx")
-    if tr_sfx_cfg and tr_sfx_cfg.get("file"):
-        tr_src = resolve_media(proj, tr_sfx_cfg["file"])
-        if tr_src.is_file():
-            tr_vol = float(tr_sfx_cfg.get("volume_db", -22.0))
-            tr_wav = temp / "tr_accent.wav"
-            ff("-i", tr_src, "-t", "0.5", "-vn", "-af", f"volume={tr_vol:.1f}dB", "-ar", 48000, "-ac", 2, tr_wav)
-            for p in pictures[1:]:
-                if p["transition_type"] not in ("cut", "dissolve", "fade"):
-                    sfx_tracks.append({
-                        "path": str(tr_wav), "role": "sfx", "volume": 1.0,
-                        "start_seconds": max(0.0, p["start"] - 0.08),
-                        "fade_in_seconds": 0.01, "fade_out_seconds": 0.06,
-                    })
+    # External stock SFX & transition_sfx are disabled by design:
+    # let the AI video model generate natural, frame-synchronized ambient & action sounds natively.
+    if edit.get("sfx") or edit.get("transition_sfx"):
+        print("[INFO] Ignoring external sfx/transition_sfx: rely on native AI video audio instead.", file=sys.stderr)
 
     registry.discover()
     mixer = registry.get("audio_mixer")
@@ -394,24 +349,24 @@ def build_audio_mix(
         return True
 
     speech_bus = temp / "bus_speech.wav"
-    sfx_bus = temp / "bus_sfx.wav"
+    ambient_bus = temp / "bus_ambient.wav"
     has_speech = mix_bus(primary_tracks, speech_bus)
-    has_sfx = mix_bus(sfx_tracks, sfx_bus)
+    has_ambient = mix_bus(ambient_tracks, ambient_bus)
 
-    # Combine speech + Foley/SFX into foreground bus
+    # Combine speech + native AI video ambient audio into foreground bus
     fg_bus = temp / "bus_fg.wav"
-    if has_speech and has_sfx:
-        ff("-i", speech_bus, "-i", sfx_bus, "-filter_complex",
+    if has_speech and has_ambient:
+        ff("-i", speech_bus, "-i", ambient_bus, "-filter_complex",
            f"[0:a]apad,atrim=0:{total}[s];[1:a]apad,atrim=0:{total}[x];[s][x]amix=inputs=2:duration=first:normalize=0[out]",
            "-map", "[out]", "-ar", 48000, "-ac", 2, "-c:a", "pcm_s16le", fg_bus)
     elif has_speech:
         fg_bus = speech_bus
     else:
-        fg_bus = sfx_bus
+        fg_bus = ambient_bus
 
     raw = fg_bus
 
-    # Bus 4: Studio BGM with vocal-pocket mid-scoop EQ + smooth sidechain ducking
+    # Bus 3: Studio BGM with vocal-pocket mid-scoop EQ + smooth sidechain ducking
     bgm = edit.get("bgm")
     if bgm and bgm.get("file"):
         bgm_path = resolve_media(proj, bgm["file"])
