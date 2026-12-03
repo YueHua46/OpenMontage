@@ -1,0 +1,381 @@
+{
+  "version": 1,
+  "tracks": [
+    {
+      "path": "acoustic_a_very_happy_christmas.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "A Very Happy Christmas",
+        "category": "acoustic",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/acoustic-guitar/",
+        "audio_url": "https://assets.mixkit.co/music/897/897.mp3",
+        "duration_seconds": 130.1
+      }
+    },
+    {
+      "path": "acoustic_beautiful_dream.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Beautiful Dream",
+        "category": "acoustic",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/acoustic-guitar/",
+        "audio_url": "https://assets.mixkit.co/music/493/493.mp3",
+        "duration_seconds": 97.0
+      }
+    },
+    {
+      "path": "acoustic_feeling_happy.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Feeling Happy",
+        "category": "acoustic",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/acoustic-guitar/",
+        "audio_url": "https://assets.mixkit.co/music/5/5.mp3",
+        "duration_seconds": 147.9
+      }
+    },
+    {
+      "path": "acoustic_just_keep_walking.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Just Keep Walking",
+        "category": "acoustic",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/acoustic-guitar/",
+        "audio_url": "https://assets.mixkit.co/music/963/963.mp3",
+        "duration_seconds": 124.7
+      }
+    },
+    {
+      "path": "acoustic_smile.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Smile",
+        "category": "acoustic",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/acoustic-guitar/",
+        "audio_url": "https://assets.mixkit.co/music/1076/1076.mp3",
+        "duration_seconds": 96.6
+      }
+    },
+    {
+      "path": "acoustic_tears_of_joy.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Tears of Joy",
+        "category": "acoustic",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/acoustic-guitar/",
+        "audio_url": "https://assets.mixkit.co/music/839/839.mp3",
+        "duration_seconds": 140.2
+      }
+    },
+    {
+      "path": "bgmer_jp_LT130_BPM86.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "LT130_BPM86_LONG",
+        "category": "bgmer_jp",
+        "source": "BGMer (https://bgmer.net/ - Japanese Free Commercial BGM, No Attribution Required)",
+        "audio_url": "https://bgmer.net/wp-content/uploads/2024/02/LT130_BPM86_LONG.mp3",
+        "duration_seconds": 236.2
+      }
+    },
+    {
+      "path": "bgmer_jp_m128.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "再会の誓い",
+        "category": "bgmer_jp",
+        "source": "BGMer (https://bgmer.net/ - Japanese Free Commercial BGM, No Attribution Required)",
+        "page": "https://bgmer.net/music/128",
+        "audio_url": "https://bgmer.net/wp-content/uploads/2021/10/128_BPM124.mp3",
+        "duration_seconds": 164.1
+      }
+    },
+    {
+      "path": "bgmer_jp_m167.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "何年経っても",
+        "category": "bgmer_jp",
+        "source": "BGMer (https://bgmer.net/ - Japanese Free Commercial BGM, No Attribution Required)",
+        "page": "https://bgmer.net/music/167",
+        "audio_url": "https://bgmer.net/wp-content/uploads/2021/10/167_BPM66.mp3",
+        "duration_seconds": 100.1
+      }
+    },
+    {
+      "path": "bgmer_jp_m397.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "雫のワルツ",
+        "category": "bgmer_jp",
+        "source": "BGMer (https://bgmer.net/ - Japanese Free Commercial BGM, No Attribution Required)",
+        "page": "https://bgmer.net/music/397",
+        "audio_url": "https://bgmer.net/wp-content/uploads/2023/06/397_BPM151.mp3",
+        "duration_seconds": 100.0
+      }
+    },
+    {
+      "path": "bgmer_jp_m420.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "電気街の悪魔",
+        "category": "bgmer_jp",
+        "source": "BGMer (https://bgmer.net/ - Japanese Free Commercial BGM, No Attribution Required)",
+        "page": "https://bgmer.net/music/420",
+        "audio_url": "https://bgmer.net/wp-content/uploads/2024/02/420_BPM108.mp3",
+        "duration_seconds": 82.8
+      }
+    },
+    {
+      "path": "bgmer_jp_m466.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "かのうせいのかたまり",
+        "category": "bgmer_jp",
+        "source": "BGMer (https://bgmer.net/ - Japanese Free Commercial BGM, No Attribution Required)",
+        "page": "https://bgmer.net/music/466",
+        "audio_url": "https://bgmer.net/wp-content/uploads/2026/06/466_BPM139.mp3",
+        "duration_seconds": 88.5
+      }
+    },
+    {
+      "path": "chill_chill_bro.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Chill Bro",
+        "category": "chill",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/chill/",
+        "audio_url": "https://assets.mixkit.co/music/494/494.mp3",
+        "duration_seconds": 99.9
+      }
+    },
+    {
+      "path": "chill_chill_trap.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Chill Trap",
+        "category": "chill",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/chill/",
+        "audio_url": "https://assets.mixkit.co/music/256/256.mp3",
+        "duration_seconds": 159.1
+      }
+    },
+    {
+      "path": "chill_just_chill.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Just Chill",
+        "category": "chill",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/chill/",
+        "audio_url": "https://assets.mixkit.co/music/16/16.mp3",
+        "duration_seconds": 124.7
+      }
+    },
+    {
+      "path": "chill_recline_and_chill.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Recline and Chill",
+        "category": "chill",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/chill/",
+        "audio_url": "https://assets.mixkit.co/music/25/25.mp3",
+        "duration_seconds": 149.8
+      }
+    },
+    {
+      "path": "lifestyle_deep_urban.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Deep Urban",
+        "category": "lifestyle",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/lifestyle/",
+        "audio_url": "https://assets.mixkit.co/music/623/623.mp3",
+        "duration_seconds": 288.7
+      }
+    },
+    {
+      "path": "lifestyle_gimme_that_groove.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Gimme that Groove!",
+        "category": "lifestyle",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/lifestyle/",
+        "audio_url": "https://assets.mixkit.co/music/872/872.mp3",
+        "duration_seconds": 88.4
+      }
+    },
+    {
+      "path": "lifestyle_one_more_dance.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "One More Dance",
+        "category": "lifestyle",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/lifestyle/",
+        "audio_url": "https://assets.mixkit.co/music/288/288.mp3",
+        "duration_seconds": 100.3
+      }
+    },
+    {
+      "path": "lifestyle_raising_me_higher.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Raising Me Higher",
+        "category": "lifestyle",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/lifestyle/",
+        "audio_url": "https://assets.mixkit.co/music/34/34.mp3",
+        "duration_seconds": 97.6
+      }
+    },
+    {
+      "path": "lifestyle_tech_house_vibes.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Tech House vibes",
+        "category": "lifestyle",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/lifestyle/",
+        "audio_url": "https://assets.mixkit.co/music/130/130.mp3",
+        "duration_seconds": 102.4
+      }
+    },
+    {
+      "path": "minimal_hail_mary.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Hail Mary",
+        "category": "minimal",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/minimalism/",
+        "audio_url": "https://assets.mixkit.co/music/536/536.mp3",
+        "duration_seconds": 137.2
+      }
+    },
+    {
+      "path": "minimal_holiday_seasonal_1.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Holiday / Seasonal 1",
+        "category": "minimal",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/minimalism/",
+        "audio_url": "https://assets.mixkit.co/music/508/508.mp3",
+        "duration_seconds": 137.2
+      }
+    },
+    {
+      "path": "minimal_little_bells.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Little Bells",
+        "category": "minimal",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/minimalism/",
+        "audio_url": "https://assets.mixkit.co/music/506/506.mp3",
+        "duration_seconds": 102.8
+      }
+    },
+    {
+      "path": "minimal_placeit_world_02.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "PlaceIt World 02",
+        "category": "minimal",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/minimalism/",
+        "audio_url": "https://assets.mixkit.co/music/725/725.mp3",
+        "duration_seconds": 96.0
+      }
+    },
+    {
+      "path": "technology_cat_walk.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Cat Walk",
+        "category": "technology",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/technology/",
+        "audio_url": "https://assets.mixkit.co/music/371/371.mp3",
+        "duration_seconds": 124.0
+      }
+    },
+    {
+      "path": "technology_close_up.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Close Up",
+        "category": "technology",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/technology/",
+        "audio_url": "https://assets.mixkit.co/music/1167/1167.mp3",
+        "duration_seconds": 95.1
+      }
+    },
+    {
+      "path": "technology_digital_clouds.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Digital Clouds",
+        "category": "technology",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/technology/",
+        "audio_url": "https://assets.mixkit.co/music/175/175.mp3",
+        "duration_seconds": 101.0
+      }
+    },
+    {
+      "path": "technology_hazy_after_hours.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Hazy After Hours",
+        "category": "technology",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/technology/",
+        "audio_url": "https://assets.mixkit.co/music/132/132.mp3",
+        "duration_seconds": 127.2
+      }
+    },
+    {
+      "path": "upbeat_upbeat_jazz.mp3",
+      "kind": "bgm",
+      "license": {
+        "title": "Upbeat Jazz",
+        "category": "upbeat",
+        "source": "Mixkit Stock Music Free License (Commercial OK, No Attribution)",
+        "page": "https://mixkit.co/free-stock-music/upbeat/",
+        "audio_url": "https://assets.mixkit.co/music/644/644.mp3",
+        "duration_seconds": 110.2
+      }
+    },
+    {
+      "path": "sfx/whoosh_soft.mp3",
+      "kind": "transition_sfx",
+      "license": {
+        "title": "digital_whoosh_soft.wav",
+        "creator": "ludvique",
+        "license": "cc0",
+        "license_version": "1.0",
+        "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attribution": "\"digital_whoosh_soft.wav\" by ludvique is marked with CC0 1.0. To view the terms, visit https://creativecommons.org/publicdomain/zero/1.0/.",
+        "source": "freesound",
+        "page": "https://freesound.org/people/ludvique/sounds/71852",
+        "openverse_id": "70ebf580-ce10-4215-831d-8dd6c65425ab",
+        "audio_url": "https://cdn.freesound.org/previews/71/71852_1062668-hq.mp3",
+        "bytes": 23533
+      }
+    }
+  ]
+}
