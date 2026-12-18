@@ -20,12 +20,12 @@ description: >-
    - 按画面观感从 `references/styles/` 选风格模板；
    - **按商品类型查 `references/categories/README.md`**：命中已有品类（例如安防监控摄像头读 `references/categories/security-camera.md`）时，完整加载该品类的结构、尺度、视角与拍法规范；做其他尚无专属文件的品类时，直接按通用物理与尺度规则执行，不硬套无关品类。
    - **剪辑、配乐、排版与验收前必读 `references/compose.md`、`references/editing-craft.md`、`references/motion-design.md`、`references/anti-ai-polish.md` 和 `references/director-qc.md`**（0 元预演、专业转场、J/L-cut、三总线原生混音、严禁外挂假音效、去满屏胶囊排版与十项死刑门禁）。
-3. 运行 `<PY> -m tools.relay route` 确认默认渠道。接入或切换渠道按 `references/providers.md` 处理，不启动成片流水线或付费测试。
+3. 运行 `<PY> -m tools.relay route` 确认默认渠道。用户明确指定某个站点和模型 ID 作为默认（如“默认用 eva 的 `tj-sd2.5-flash-720p`”或“切回 tokenshop 的 `grok-imagine-video-1.5`”）时，直接按 `references/providers.md` 用 `tools.relay route --kind video --relay <站点> --model <模型ID>` 切换（该站尚未登记的新模型 ID 先 `add-model --verify` 登记），不启动成片流水线或付费测试。
 
 ## 安装与更新
 
 - **首次从团队仓库安装：** 克隆仓库后在仓库根目录运行 `install.cmd --no-pause`（自动创建 `.venv`、安装含 `edge-tts` 的全部依赖、设置 `OPENMONTAGE_HOME`、同步 Skill 到 `~/.codex/skills/openmontage` 与 `~/.agents/skills/openmontage`、生成默认 `relay_providers.yaml` 并自动下载 30 首免费商用 BGM 曲库到 `music_library/`，不覆盖 `.env`）。
-- **已有安装需要更新：** 用户说“更新 OpenMontage / 更新这个 SKILL”时，在仓库根目录运行 `update.cmd --no-pause`。它会自动完成 `git pull`、升级依赖、同步最新 Skill 到 Codex/Agent 目录、升级团队默认模型配置（保留原配置备份）、补齐缺失的商用 BGM 曲库并运行 `doctor.py --fix`，`.env` 密钥不受影响。
+- **已有安装需要更新：** 用户说“更新 OpenMontage / 更新这个 SKILL”时，在仓库根目录运行 `update.cmd --no-pause`。它会自动完成 `git pull`、升级依赖、同步最新 Skill 到 Codex/Agent 目录、把团队新增中转站/模型增量合入本地 `relay_providers.yaml`（保留你自己的默认渠道 `default_tools` 和备份）、补齐缺失的商用 BGM 曲库并运行 `doctor.py --fix`，`.env` 密钥不受影响。
 
 - 拉取失败时把报错原样告诉用户。本地有改动时不要丢弃，也不要强制覆盖。
 - Codex 沙箱不允许写 `.git` 或用户目录时，申请在沙箱外运行；申请不了时，让用户双击仓库里的 `update.cmd`（首次安装双击 `install.cmd`）。

@@ -119,6 +119,7 @@ class Relay:
     live: bool = False
     allow_insecure_http: bool = False
     trust_env_proxy: bool = True
+    aliases: list[str] = field(default_factory=list)
 
     def api_key(self) -> Optional[str]:
         value = os.environ.get(self.api_key_env, "").strip()
@@ -211,6 +212,51 @@ class RelayConfig:
 
     def get_model(self, tool_name: str) -> Optional[RelayModel]:
         return next((m for m in self.models if m.tool_name == tool_name), None)
+
+    def resolve_relays(self, query: str) -> list[Relay]:
+        q = query.strip().lower()
+        if not q:
+            return []
+        if "://" in q:
+            host = (urlsplit(q).hostname or "").lower()
+            if host:
+                q = host
+        q = q.strip("/")
+        exact = [
+            r for r in self.relays.values()
+            if r.name.lower() == q or q in {a.lower() for a in r.aliases}
+        ]
+        if exact:
+            return exact
+        fuzzy = []
+        for r in self.relays.values():
+            host = (urlsplit(r.base_url).hostname or "").lower()
+            if q == host or (len(q) >= 3 and (q in host or q in r.display_name.lower())):
+                fuzzy.append(r)
+        return fuzzy
+
+    def find_models(
+        self,
+        *,
+        kind: Optional[str] = None,
+        relay: Optional[str] = None,
+        model: Optional[str] = None,
+    ) -> list[RelayModel]:
+        candidates = [m for m in self.models if kind is None or m.kind == kind]
+        if relay:
+            matched_relays = {r.name for r in self.resolve_relays(relay)}
+            candidates = [m for m in candidates if m.relay.name in matched_relays]
+        if model:
+            mq = model.strip().lower()
+            exact = [
+                m for m in candidates
+                if mq in {m.model.lower(), m.tool_name.lower(), m.key.lower(), *(a.lower() for a in m.aliases)}
+            ]
+            if exact:
+                return exact
+            mslug = slugify(model)
+            return [m for m in candidates if slugify(m.model) == mslug or m.key == mslug]
+        return candidates
 
 
 # --- helpers ----------------------------------------------------------------
@@ -309,6 +355,7 @@ def _parse_relay(name: str, raw: dict[str, Any]) -> Relay:
         live=bool(raw.get("live", False)),
         allow_insecure_http=allow_http,
         trust_env_proxy=bool(raw.get("trust_env_proxy", True)),
+        aliases=_str_list(raw.get("aliases")),
     )
 
 

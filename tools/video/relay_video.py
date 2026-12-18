@@ -172,8 +172,17 @@ class RelayVideo(RelayToolBase):
         if last and "first_last_frame" not in m.capabilities:
             return self._fail(f"{self.name} does not support a last frame (first_last_frame not declared)",
                               code="unsupported_capability")
+        if last and not first:
+            return self._fail("last_frame requires a first frame (reference_image_path or first_frame_path)",
+                              code="bad_input")
+        if last and refs:
+            return self._fail("last_frame cannot be combined with reference_image_paths/urls",
+                              code="bad_input")
         if refs and operation != "reference_to_video":
             return self._fail("reference_image_paths/urls require operation=reference_to_video", code="bad_input")
+        if m.limits.get("first_last_frame_exclusive_with_refs") and (first or last) and refs:
+            return self._fail(f"{self.name} does not allow mixing first/last frame with reference_image_paths/urls",
+                              code="bad_input")
         max_refs = int(m.limits.get("max_reference_images", 4))
         if len(refs) > max_refs:
             return self._fail(f"at most {max_refs} reference images", code="bad_input")

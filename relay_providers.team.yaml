@@ -27,6 +27,9 @@ routing:
 relays:
   tststs:
     display_name: vvvvvip 中转（生图）
+    aliases:
+    - tokenshop
+    - vvvvvip
     base_url: https://vvvvvip.tststs.shop
     api_key_env: TSTSTS_MEDIA_API_KEY
     live: true
@@ -126,6 +129,10 @@ relays:
   tststs-video:
     enabled: true
     display_name: vvvvvip 中转（生视频）
+    aliases:
+    - tokenshop
+    - vvvvvip
+    - tststs
     base_url: https://vvvvvip.tststs.shop
     api_key_env: TSTSTS_MEDIA_API_KEY
     live: true
@@ -272,6 +279,8 @@ relays:
           result_url: video.url|data.video.url|url
   omniakey:
     display_name: OmniaKey（Nano Banana 2.1 生图 / MiniMax H3 视频）
+    aliases:
+    - omnia
     base_url: https://api.omniakey.com
     api_key_env: OMNIAKEY_API_KEY
     live: true
@@ -857,7 +866,10 @@ relays:
       capabilities:
       - chat
   eva:
-    display_name: EVA API 网关（Gemini Omni 1.2 Flash 按次）
+    display_name: EVA API 网关（Gemini Omni 1.2 Flash / Seedance 2.5 / Veo 3.1）
+    aliases:
+    - eveapis
+    - eve
     base_url: https://api.eveapis.com
     api_key_env: EVA_API_KEY
     live: true
@@ -1141,6 +1153,92 @@ relays:
       - Seedance 2.5 影视级物理运镜与多图参考（4-30秒）
       - 720P ¥0.26/秒 / 480P ¥0.145/秒按秒计费
       - 原生音画一体、无水印商业成片
+      request:
+        upload:
+          mode: chunked_sha256
+          path: /video/uploads
+          url_path: url|data.url
+        submit:
+          method: POST
+          path: /videos
+          headers:
+            Idempotency-Key: '{{idempotency_key}}'
+          body_format: json
+          body:
+            model: '{{model}}'
+            prompt: '{{prompt}}'
+            seconds: '{{duration}}'
+            resolution: '{{resolution}}'
+            aspect_ratio: '{{aspect_ratio}}'
+            reference_assets: '{{reference_assets}}'
+        response:
+          task_id: id|task_id|data.id|data.task_id
+          error: error.message|error|message
+        poll:
+          method: GET
+          path: /videos/{task_id}
+          status: status|data.status
+          success:
+          - completed
+          - succeeded
+          failure:
+          - failed
+          - cancelled
+          - canceled
+          - error
+          error: error.message|error|message
+          result_url: video_url|url|data.video_url|data.url
+        download:
+          path: /videos/{task_id}/content
+          prefer_path: true
+    - name: tj-sd2-5-flash-720p
+      tool_name: relay_eva_tj_sd2_5_flash_720p
+      model: tj-sd2.5-flash-720p
+      aliases:
+      - seedance-2.5-flash-720p
+      - seedance2.5-flash
+      protocol: generic_async
+      api_root: /v1
+      kind: video
+      capabilities:
+      - text_to_video
+      - image_to_video
+      - first_last_frame
+      - reference_to_video
+      image_input: upload
+      limits:
+        duration_range:
+        - 4
+        - 30
+        resolutions:
+        - 720p
+        aspect_ratios:
+        - '16:9'
+        - '9:16'
+        - '1:1'
+        - '4:3'
+        - '3:4'
+        - '21:9'
+        native_audio: true
+        max_reference_images: 10
+        max_upload_kb: 800
+        first_last_frame_exclusive_with_refs: true
+      defaults:
+        duration: 8
+        resolution: 720p
+        aspect_ratio: '16:9'
+      pricing:
+        currency: CNY
+        per_second_by_resolution:
+          720P: 0.196
+      poll:
+        interval_seconds: 8
+        timeout_seconds: 900
+      submit_timeout_seconds: 120
+      best_for:
+      - Seedance 2.5 Flash 特价 720P 按秒线（¥0.196/秒，4-30秒）
+      - 支持首尾帧控制（不可与参考图混用）与最多10张多图参考
+      - 原生音画一体、无水印商业成片（平均约2分35秒）
       request:
         upload:
           mode: chunked_sha256

@@ -11,13 +11,24 @@
 - 配音：Fish Audio 直连（非中转站），工具 `fish_audio_tts`，密钥变量 `FISH_AUDIO_API_KEY`，详见下方「配音（Fish Audio）」。
 - 密钥只放在仓库 `.env` 或环境变量中；不写入技能、YAML、示例、日志或交付物。
 
-用户明确要求切换渠道就是该项默认渠道切换的授权，无需重复询问。先从 `relay list` 确认目标工具已注册，再执行对应命令。例如恢复 tokenshop 视频：
+用户明确要求切换渠道（包括按“站点 + 模型 ID”指定，如“默认用 eva 的 `tj-sd2.5-flash-720p`”“切回 tokenshop 的 `grok-imagine-video-1.5`”）就是该项本机默认渠道切换的授权，无需重复询问。每个同事本机的 `relay_providers.yaml` 独立保存个人默认路由，`update.cmd` 增量合并团队新模型时不会覆盖个人默认渠道。支持两种切换命令：
 
 ```powershell
+# 方式 1：按站点（支持别名 tokenshop / eva / omniakey / poyo）+ 模型 ID 切换（推荐）
+.venv/Scripts/python.exe -X utf8 -m tools.relay route --kind video --relay eva --model tj-sd2.5-flash-720p
+.venv/Scripts/python.exe -X utf8 -m tools.relay route --kind video --relay tokenshop --model grok-imagine-video-1.5
+
+# 方式 2：按已注册工具名切换
 .venv/Scripts/python.exe -X utf8 -m tools.relay route --kind video --tool relay_tststs_grok_video_1_5
 ```
 
-其他渠道接入后，将 `--tool` 替换为对应的已注册工具名；`--kind image` 同样可单独切换图片默认工具。切换不删除旧渠道或密钥，不移动历史任务，也不发起生成。用户明确要求撤回某渠道时，删除该渠道配置与对应本地密钥，并将默认值恢复到保留的渠道。用 `relay route` 和 `relay check` 核验结果。
+若用户报的是**已有站点上刚上线、但本地尚未登记的新模型 ID**：先用只读 `--verify`（免费 `GET /v1/models`）核验该模型确实在线，再用 `add-model` 克隆同站同系列协议模板并可顺手 `--set-default`（不传单价参数时默认清空价格标为未定价，绝不照搬旧模型单价，真实生成前仍走费用确认）：
+
+```powershell
+.venv/Scripts/python.exe -X utf8 -m tools.relay add-model --relay eva --model <新模型ID> --from relay_eva_tj_sd2_5_flash_720p --verify --set-default
+```
+
+`--kind image` 同样可单独切换图片默认工具。切换不删除旧渠道或密钥，不移动历史任务，也不发起生成。用户明确要求撤回某渠道时，删除该渠道配置与对应本地密钥，并将默认值恢复到保留的渠道。用 `relay route` 和 `relay check` 核验结果。
 
 新项目按当前默认值提案，获批后仍以 `preferred_tool` 锁定；用户显式指定的渠道优先于默认值。已有 `.relay-job.json` 始终使用记录中的原工具恢复，不能把旧任务 ID 交给新渠道。默认渠道失败时如实报告，不自动改走另一家。渠道切换不等于授权重做失败视频或新增付费调用。
 
@@ -121,6 +132,13 @@ Fish Audio 是团队默认配音渠道，密钥在本机仓库 `.env`。默认�
   - **原声控制**：不需要 BGM 的纯视频素材必须在提示词写死 `no background music, natural synchronized ambient sound and SFX only`，把配乐统一留给后期 `assemble.py` 三总线混音。
 - **上传与下载协议**：本地素材自动走 EVA 三步分片图床（`POST /v1/video/uploads` → `PUT .../chunks/{i}` + `X-Chunk-SHA256` → `POST .../complete`）换取临时 HTTPS URL；提交携带 `Idempotency-Key` 防重扣；成片优先走 `GET /v1/videos/{task_id}/content` 网关代理拉流（24 小时内有效，避免上游 CDN 403）。
 
+## Seedance 2.5 Flash · 特价 720P 按秒线（EVA API 网关）
+
+- **工具名 / 模型 ID**：`relay_eva_tj_sd2_5_flash_720p` / `tj-sd2.5-flash-720p`（共用 `EVA_API_KEY`，`default` 分组）。
+- **计费与规格**：固定 `720p`，**¥0.196 / 秒**（按输出秒数计费，参考素材不另收费），时长 **4–30 整数秒**，比例支持 `16:9` / `9:16` / `1:1` / `4:3` / `3:4` / `21:9`，平均成片约 2 分 35 秒，无水印、自带原生音画。
+- **素材模式与互斥约束**：通过 `reference_assets` 传参（本地图片自动走 EVA `chunked_sha256` 分片上传换 HTTPS 链接），**支持首帧 + 尾帧（`first_last_frame`），也支持最多 10 张参考图（`reference_to_video`），但首尾帧不能与其他参考素材混用**（代码已拦截混传）。
+- **切换为本机默认视频**：`.venv/Scripts/python.exe -X utf8 -m tools.relay route --kind video --relay eva --model tj-sd2.5-flash-720p`。
+
 ## Seedance 2.5 Flash · 线路 L（EVA API 网关 · 按秒计费）
 
 - **工具名 / 模型 ID**：`relay_eva_seedance_2_5_flash_line_l` / `seedance-2-5-flash-second-line-l`，共用 `EVA_API_KEY`（`default` 分组）。
@@ -130,4 +148,4 @@ Fish Audio 是团队默认配音渠道，密钥在本机仓库 `.env`。默认�
 ## Veo 3.1 Lite HD（EVA API 网关 · ¥0.60/条 · 1080P，仅作备选）
 
 - **工具名 / 模型 ID**：`relay_eva_veo3_1_lite_hd` / `veo3.1-lite-hd`（同站 `veo3.1-fast` 1080p 实测返回上游 404，仅 `veo3.1-lite-hd` 跑通 1080p），共用 `EVA_API_KEY`（`default` 分组）。固定 8 秒、`1920×1080`、**请求体禁止传 `seconds`**，以 `reference_images` 传首帧/参考图。
-- **2026-12-16 实测结论（已停用为默认，仅保留备选）**：EVA 三条线（`gemini-omni-1.2-flash` 动作偏僵、`seedance-2-5-flash-second-line-l` 720p 无锁首帧文字发糊、`veo3.1-lite-hd` 虽 1080p 但容易自行加戏——如机身上长多余球体、触屏弹出科幻悬浮窗、乱塞 `"LogLink"` 声波字、偶发右下角 `"Veo"` 水印，抽卡瑕疵率仍偏高）。**日常商品商业片默认继续使用 `tokenshop`（`relay_tststs_grok_video_1_5`）为主力，除非用户明确点名不再主动推荐 EVA。**
+- **2026-12-16 团队基线与个人自选说明**：团队初始默认视频仍为 `tokenshop`（`relay_tststs_grok_video_1_5`），因早期 EVA 三条旧线（`gemini-omni-1.2-flash`、`seedance-2-5-flash-second-line-l`、`veo3.1-lite-hd`）实测抽卡瑕疵率偏高；但每位同事都可以随时通过 `tools.relay route --kind video --relay <站点> --model <模型ID>` 把自己本机默认切换到 `eva`（如 `tj-sd2.5-flash-720p`）或其他任意渠道，用户点名时一律按用户指定的站点与模型执行。

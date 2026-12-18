@@ -9,16 +9,19 @@ Safe & idempotent:
   symlink/junction pointing to this repo.
 - Never touches `.env` keys; creates `.env` from `.env.example` only if `.env`
   does not exist yet.
-- Copies `relay_providers.team.yaml` -> `relay_providers.yaml` only if
-  `relay_providers.yaml` does not exist yet (and `.env` does not override
-  OPENMONTAGE_RELAY_CONFIG).
+- Copies `relay_providers.team.yaml` -> `relay_providers.yaml` on first install,
+  and on updates incrementally merges newly added team relays/models/aliases into
+  `relay_providers.yaml` while preserving the user's personal `routing.default_tools`
+  and custom edits.
 """
 from __future__ import annotations
 
+import copy
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -79,6 +82,122 @@ def set_openmontage_home(repo: Path) -> None:
         print(f"[WARN] Could not set OPENMONTAGE_HOME: {exc}", file=sys.stderr)
 
 
+def merge_team_relay_config(team_cfg: Path, local_cfg: Path, repo: Path) -> tuple[bool, list[str]]:
+    """Incrementally add missing team relays/models/aliases while preserving local default_tools."""
+    try:
+        import yaml
+    except ImportError:
+        return False, []
+
+    team_data = yaml.safe_load(team_cfg.read_text(encoding="utf-8"))
+    local_data = yaml.safe_load(local_cfg.read_text(encoding="utf-8"))
+    if not isinstance(team_data, dict) or not isinstance(local_data, dict):
+        return False, []
+
+    merged = copy.deepcopy(local_data)
+    added: list[str] = []
+
+    # Preserve local routing.default_tools; only backfill missing keys if absent.
+    team_routing = team_data.get("routing") or {}
+    local_routing = merged.setdefault("routing", {})
+    if "paid_provider_policy" not in local_routing and "paid_provider_policy" in team_routing:
+        local_routing["paid_provider_policy"] = team_routing["paid_provider_policy"]
+    local_defaults = local_routing.setdefault("default_tools", {})
+    for kind, tool_name in (team_routing.get("default_tools") or {}).items():
+        if kind not in local_defaults:
+            local_defaults[kind] = tool_name
+            added.append(f"default:{kind}={tool_name}")
+
+    team_relays = team_data.get("relays") or {}
+    local_relays = merged.setdefault("relays", {})
+    for relay_name, team_relay in team_relays.items():
+        if not isinstance(team_relay, dict):
+            continue
+        if relay_name not in local_relays or not isinstance(local_relays.get(relay_name), dict):
+            local_relays[relay_name] = copy.deepcopy(team_relay)
+            added.append(f"relay:{relay_name}")
+            continue
+
+        local_relay = local_relays[relay_name]
+        # Merge relay aliases (e.g. tokenshop / eveapis) without dropping local ones.
+        team_aliases = [str(a) for a in (team_relay.get("aliases") or [])]
+        if team_aliases:
+            cur_aliases = [str(a) for a in (local_relay.get("aliases") or [])]
+            cur_lower = {a.lower() for a in cur_aliases}
+            missing_aliases = [a for a in team_aliases if a.lower() not in cur_lower]
+            if missing_aliases:
+                local_relay["aliases"] = cur_aliases + missing_aliases
+                added.append(f"aliases:{relay_name}({','.join(missing_aliases)})")
+
+        local_models = local_relay.setdefault("models", [])
+        if not isinstance(local_models, list):
+            continue
+        existing_tools = {
+            str(m.get("tool_name")).lower()
+            for m in local_models if isinstance(m, dict) and m.get("tool_name")
+        }
+        existing_models = {
+            str(m.get("model")).lower()
+            for m in local_models if isinstance(m, dict) and m.get("model")
+        }
+        existing_names = {
+            str(m.get("name")).lower()
+            for m in local_models if isinstance(m, dict) and m.get("name")
+        }
+        for tm in team_relay.get("models") or []:
+            if not isinstance(tm, dict):
+                continue
+            tm_tool = str(tm.get("tool_name") or "").lower()
+            tm_model = str(tm.get("model") or "").lower()
+            tm_name = str(tm.get("name") or "").lower()
+            if (
+                (tm_tool and tm_tool in existing_tools)
+                or (tm_model and tm_model in existing_models)
+                or (tm_name and tm_name in existing_names)
+            ):
+                continue
+            local_models.append(copy.deepcopy(tm))
+            if tm_tool:
+                existing_tools.add(tm_tool)
+            if tm_model:
+                existing_models.add(tm_model)
+            if tm_name:
+                existing_names.add(tm_name)
+            added.append(f"{relay_name}/{tm.get('model') or tm.get('name')}")
+
+    if not added:
+        return False, []
+
+    # Validate merged config before touching disk.
+    try:
+        if str(repo) not in sys.path:
+            sys.path.insert(0, str(repo))
+        from tools.relay.config import parse_relay_config
+        parsed = parse_relay_config(merged, local_cfg)
+        if parsed.errors:
+            print(f"[WARN] Skipped merging team relay config due to validation errors: {parsed.errors}", file=sys.stderr)
+            return False, []
+    except Exception as exc:  # noqa: BLE001
+        print(f"[WARN] Could not validate merged relay config ({exc}); keeping local file unchanged", file=sys.stderr)
+        return False, []
+
+    backup = repo / "relay_providers.yaml.bak"
+    shutil.copy2(local_cfg, backup)
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", dir=local_cfg.parent,
+            prefix=local_cfg.name + ".", suffix=".tmp", delete=False,
+        ) as fh:
+            temp_path = Path(fh.name)
+            yaml.safe_dump(merged, fh, allow_unicode=True, sort_keys=False)
+        os.replace(temp_path, local_cfg)
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+    return True, added
+
+
 def main() -> int:
     repo = find_repo()
     src = repo / ".agents" / "skills" / "openmontage"
@@ -113,13 +232,13 @@ def main() -> int:
     if team_cfg.exists() and not local_cfg.exists() and not uses_team_env:
         shutil.copy2(team_cfg, local_cfg)
         print(f"[OK] Created default relay_providers.yaml from relay_providers.team.yaml")
-    elif local_cfg.exists() and team_cfg.exists():
-        local_text = local_cfg.read_text(encoding="utf-8", errors="replace")
-        if "relay_tststs_nano_banana_2_1" not in local_text:
-            backup = repo / "relay_providers.yaml.bak"
-            shutil.copy2(local_cfg, backup)
-            shutil.copy2(team_cfg, local_cfg)
-            print(f"[OK] Upgraded relay_providers.yaml to latest team models (old copy saved to {backup.name})")
+    elif local_cfg.exists() and team_cfg.exists() and not uses_team_env:
+        changed, added = merge_team_relay_config(team_cfg, local_cfg, repo)
+        if changed:
+            print(
+                f"[OK] Merged team relay updates into relay_providers.yaml "
+                f"(preserved your default_tools; backup saved to relay_providers.yaml.bak): {', '.join(added)}"
+            )
 
     # Create .env template on brand-new install without ever overwriting existing keys
     env_example = repo / ".env.example"

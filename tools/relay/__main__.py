@@ -3,8 +3,10 @@
     python -m tools.relay check            validate config + env vars (no network)
     python -m tools.relay list             tools built from the config, with capabilities
     python -m tools.relay models --relay R list model ids the relay serves to your key (GET /models, free)
-    python -m tools.relay route           show per-kind default channels
-    python -m tools.relay route --kind video --tool TOOL  switch a default (no API call)
+    python -m tools.relay route            show per-kind default channels
+    python -m tools.relay route --kind video --tool TOOL                     switch a default by tool name
+    python -m tools.relay route --kind video --relay R --model MODEL_ID      switch a default by site + model ID
+    python -m tools.relay add-model --relay R --model MODEL_ID --from TPL    clone same-relay protocol for a new model ID
     python -m tools.relay resume JOB.json  resume a pending job (polls + downloads, never resubmits)
     python -m tools.relay mock-server      run the loopback mock relay for manual testing
 
@@ -104,26 +106,53 @@ def cmd_list(_args) -> int:
     return 0
 
 
+def _write_yaml_atomic(path, data) -> None:
+    import os
+    import tempfile
+    from pathlib import Path
+
+    import yaml
+
+    target = Path(path)
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", dir=target.parent,
+            prefix=target.name + ".", suffix=".tmp", delete=False,
+        ) as f:
+            temp_path = Path(f.name)
+            yaml.safe_dump(data, f, allow_unicode=True, sort_keys=False)
+        os.replace(temp_path, target)
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+
+
 def cmd_models(args) -> int:
     from tools.relay.config import load_relay_config
     from tools.relay.engine import RelayHTTP
 
     config = load_relay_config(use_cache=False)
-    relay_models = [m for m in config.models if m.relay.name == args.relay]
+    matched = config.resolve_relays(args.relay)
+    matched_names = {r.name for r in matched}
+    relay_models = [m for m in config.models if m.relay.name in matched_names]
     if not relay_models:
-        _print({"error": f"no models configured for relay {args.relay!r}"})
+        _print({
+            "error": f"no models configured for relay {args.relay!r}",
+            "available_relays": sorted(config.relays.keys()),
+        })
         return 1
     model = next((m for m in relay_models if m.protocol.startswith("openai")), relay_models[0])
     http = RelayHTTP(model)
     try:
         payload = http.get_json("/models")
     except Exception as exc:  # noqa: BLE001
-        _print({"relay": args.relay, "error": http.redact(str(exc))})
+        _print({"relay": model.relay.name, "error": http.redact(str(exc))})
         return 1
     ids = sorted(str(item.get("id") or item.get("model")) for item in payload.get("data", []) if isinstance(item, dict))
     configured = {m.model for m in relay_models}
     _print({
-        "relay": args.relay,
+        "relay": model.relay.name,
         "endpoint": model.endpoint,
         "served_model_ids": ids,
         "configured_but_not_served": sorted(configured - set(ids)) if ids else "relay did not list models",
@@ -133,42 +162,247 @@ def cmd_models(args) -> int:
 
 def cmd_route(args) -> int:
     """Change one default without deleting any provider or touching old jobs."""
-    import os
-    import tempfile
-    from pathlib import Path
-
     import yaml
     from tools.relay.config import config_path, load_relay_config, parse_relay_config
 
     path = config_path()
     config = load_relay_config(use_cache=False)
-    if args.kind or args.tool:
-        if not args.kind or not args.tool:
-            _print({"error": "--kind and --tool must be provided together"})
+    switched = None
+    if args.kind or args.tool or args.relay or args.model:
+        if args.tool and (args.relay or args.model):
+            _print({"error": "pass either --tool OR --relay/--model, not both"})
             return 1
-        model = config.get_model(args.tool)
-        if model is None or model.kind != args.kind:
-            _print({"error": f"{args.tool!r} is not a configured {args.kind} tool"})
+        if args.tool:
+            if not args.kind:
+                _print({"error": "--kind and --tool must be provided together"})
+                return 1
+            target = config.get_model(args.tool)
+            if target is None or target.kind != args.kind:
+                _print({"error": f"{args.tool!r} is not a configured {args.kind} tool"})
+                return 1
+            kind = args.kind
+        elif args.relay or args.model:
+            matches = config.find_models(kind=args.kind, relay=args.relay, model=args.model)
+            if not args.kind:
+                matches = [m for m in matches if m.kind in {"image", "video", "tts"}]
+            if not matches:
+                on_relay = config.find_models(kind=args.kind, relay=args.relay) if args.relay else []
+                _print({
+                    "error": (
+                        f"no configured {args.kind or 'media'} model matched "
+                        f"relay={args.relay!r} model={args.model!r}"
+                    ),
+                    "available_on_relay": [
+                        {"tool": m.tool_name, "relay": m.relay.name, "kind": m.kind, "model": m.model}
+                        for m in on_relay
+                    ],
+                    "hint": (
+                        "If this is a new model ID on an existing relay, register it with: "
+                        "python -m tools.relay add-model --relay <relay> --model <model_id> --from <template_tool> --verify --set-default"
+                    ),
+                })
+                return 1
+            if len(matches) > 1:
+                _print({
+                    "error": "multiple models matched; specify --kind, --relay, and --model (or --tool)",
+                    "candidates": [
+                        {"tool": m.tool_name, "relay": m.relay.name, "kind": m.kind, "model": m.model}
+                        for m in matches
+                    ],
+                })
+                return 1
+            target = matches[0]
+            kind = args.kind or target.kind
+            if kind not in {"image", "video", "tts"}:
+                _print({"error": f"{target.tool_name!r} has kind {kind!r}, which cannot be set as default"})
+                return 1
+        else:
+            _print({"error": "--kind requires --tool or --relay/--model"})
             return 1
+
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
-        data.setdefault("routing", {}).setdefault("default_tools", {})[args.kind] = args.tool
+        data.setdefault("routing", {}).setdefault("default_tools", {})[kind] = target.tool_name
         updated = parse_relay_config(data, path)
         if updated.errors:
             _print({"errors": updated.errors})
             return 1
-        temp_path = None
-        try:
-            with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent,
-                                             prefix=path.name + ".", suffix=".tmp", delete=False) as f:
-                temp_path = Path(f.name)
-                yaml.safe_dump(data, f, allow_unicode=True, sort_keys=False)
-            os.replace(temp_path, path)
-        finally:
-            if temp_path is not None:
-                temp_path.unlink(missing_ok=True)
+        _write_yaml_atomic(path, data)
         config = load_relay_config(use_cache=False)
-    _print({"config_path": str(path), "default_tools": config.routing.default_tools,
-            "note": "Explicit project routes override defaults; existing jobs stay on their original relay."})
+        switched = {
+            "kind": kind,
+            "tool": target.tool_name,
+            "relay": target.relay.name,
+            "model": target.model,
+        }
+    out = {
+        "config_path": str(path),
+        "default_tools": config.routing.default_tools,
+        "note": "Explicit project routes override defaults; existing jobs stay on their original relay.",
+    }
+    if switched:
+        out["switched"] = switched
+    _print(out)
+    return 0
+
+
+def cmd_add_model(args) -> int:
+    """Register a new model ID on an existing relay by cloning a same-relay protocol template."""
+    import copy
+
+    import yaml
+    from tools.relay.config import config_path, load_relay_config, parse_relay_config, slugify
+    from tools.relay.engine import RelayHTTP
+
+    path = config_path()
+    if not path.is_file():
+        _print({"error": f"relay config file not found: {path}"})
+        return 1
+    config = load_relay_config(use_cache=False)
+    matched_relays = config.resolve_relays(args.relay)
+    if not matched_relays:
+        _print({
+            "error": f"relay {args.relay!r} not found",
+            "available_relays": sorted(config.relays.keys()),
+        })
+        return 1
+
+    # Locate the template model on the resolved relay(s)
+    if args.from_model:
+        templates = config.find_models(kind=args.kind, relay=args.relay, model=args.from_model)
+    else:
+        templates = config.find_models(kind=args.kind, relay=args.relay)
+        if not args.kind:
+            templates = [m for m in templates if m.kind in {"image", "video", "tts"}]
+    if not templates:
+        _print({
+            "error": f"no template model found on relay {args.relay!r} matching --from={args.from_model!r}",
+            "available_templates": [
+                {"tool": m.tool_name, "relay": m.relay.name, "kind": m.kind, "model": m.model}
+                for m in config.find_models(kind=args.kind, relay=args.relay)
+            ],
+        })
+        return 1
+    if len(templates) > 1:
+        _print({
+            "error": "multiple template models on this relay; pass --from <template_tool_or_model>",
+            "available_templates": [
+                {"tool": m.tool_name, "relay": m.relay.name, "kind": m.kind, "model": m.model}
+                for m in templates
+            ],
+        })
+        return 1
+    template = templates[0]
+    relay_name = template.relay.name
+
+    # Refuse duplicate model ID on the same relay
+    existing = [
+        m for m in config.models
+        if m.relay.name == relay_name and m.model.lower() == args.model.strip().lower()
+    ]
+    if existing:
+        _print({
+            "error": f"model {args.model!r} is already configured on relay {relay_name!r} as {existing[0].tool_name!r}",
+            "existing_tool": existing[0].tool_name,
+            "hint": f"Use: python -m tools.relay route --kind {existing[0].kind} --relay {relay_name} --model {existing[0].model}",
+        })
+        return 1
+
+    if args.verify:
+        http = RelayHTTP(template)
+        try:
+            payload = http.get_json("/models")
+        except Exception as exc:  # noqa: BLE001
+            _print({"relay": relay_name, "error": f"GET /models verification failed: {http.redact(str(exc))}"})
+            return 1
+        ids = {str(item.get("id") or item.get("model")) for item in payload.get("data", []) if isinstance(item, dict)}
+        if ids and args.model not in ids:
+            close = sorted(i for i in ids if args.model.lower() in i.lower() or i.lower() in args.model.lower())[:10]
+            _print({
+                "error": f"model {args.model!r} was not returned by {template.endpoint}/models",
+                "similar_served_models": close,
+            })
+            return 1
+
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    raw_models = data.get("relays", {}).get(relay_name, {}).get("models") or []
+    raw_tpl = next(
+        (
+            item for item in raw_models
+            if isinstance(item, dict) and (
+                item.get("tool_name") == template.tool_name
+                or str(item.get("model") or "") == template.model
+            )
+        ),
+        None,
+    )
+    if raw_tpl is None:
+        _print({"error": f"could not locate raw template entry for {template.tool_name!r} in {path}"})
+        return 1
+
+    new_entry = copy.deepcopy(raw_tpl)
+    model_id = args.model.strip()
+    model_slug = slugify(model_id)
+    tool_name = args.tool_name.strip() if args.tool_name else f"relay_{slugify(relay_name)}_{model_slug}"
+    new_entry["name"] = model_slug.replace("_", "-")
+    new_entry["tool_name"] = tool_name
+    new_entry["model"] = model_id
+    new_entry.pop("aliases", None)
+    new_entry.pop("best_for", None)
+    new_entry.pop("not_good_for", None)
+    if args.resolution:
+        res = args.resolution.strip()
+        new_entry.setdefault("defaults", {})["resolution"] = res
+        limits = new_entry.setdefault("limits", {})
+        if "resolutions" in limits and res not in limits["resolutions"]:
+            limits["resolutions"] = [res]
+    if args.resolutions:
+        res_list = [r.strip() for r in args.resolutions.split(",") if r.strip()]
+        if res_list:
+            new_entry.setdefault("limits", {})["resolutions"] = res_list
+            if not args.resolution:
+                new_entry.setdefault("defaults", {})["resolution"] = res_list[0]
+
+    # Never silently copy another model's price; only set pricing if explicitly provided.
+    has_price = any(v is not None for v in (args.per_second, args.per_request, args.per_image))
+    if has_price:
+        pricing: dict = {"currency": (args.currency or template.pricing.currency or "USD").upper()}
+        if args.per_second is not None:
+            pricing["per_second"] = args.per_second
+        if args.per_request is not None:
+            pricing["per_request"] = args.per_request
+        if args.per_image is not None:
+            pricing["per_image"] = args.per_image
+        new_entry["pricing"] = pricing
+    else:
+        new_entry["pricing"] = {}
+
+    raw_models.append(new_entry)
+    if args.set_default:
+        if template.kind not in {"image", "video", "tts"}:
+            _print({"error": f"cannot set default for kind {template.kind!r}"})
+            return 1
+        data.setdefault("routing", {}).setdefault("default_tools", {})[template.kind] = tool_name
+
+    updated = parse_relay_config(data, path)
+    if updated.errors:
+        _print({"errors": updated.errors})
+        return 1
+    _write_yaml_atomic(path, data)
+    out = {
+        "config_path": str(path),
+        "added": {
+            "tool": tool_name,
+            "relay": relay_name,
+            "kind": template.kind,
+            "model": model_id,
+            "cloned_from": template.tool_name,
+            "priced": has_price,
+        },
+        "default_tools": updated.routing.default_tools,
+    }
+    if not has_price:
+        out["warning"] = "No pricing provided — model registered as unpriced; confirm pricing before paid generation."
+    _print(out)
     return 0
 
 
@@ -223,7 +457,24 @@ def main(argv=None) -> int:
     p = sub.add_parser("route")
     p.add_argument("--kind", choices=["image", "video", "tts"])
     p.add_argument("--tool")
+    p.add_argument("--relay", help="relay name or alias (e.g. eva, tokenshop, omniakey, poyo)")
+    p.add_argument("--model", help="upstream model ID or alias (e.g. tj-sd2.5-flash-720p, grok-imagine-video-1.5)")
     p.set_defaults(fn=cmd_route)
+    p = sub.add_parser("add-model")
+    p.add_argument("--relay", required=True, help="existing relay name or alias")
+    p.add_argument("--model", required=True, help="exact upstream model ID to register")
+    p.add_argument("--from", dest="from_model", help="same-relay template tool name or model ID to clone protocol from")
+    p.add_argument("--kind", choices=["image", "video", "tts"])
+    p.add_argument("--tool-name", help="optional custom snake_case tool_name")
+    p.add_argument("--resolution", help="default resolution override (e.g. 720p, 1080p)")
+    p.add_argument("--resolutions", help="comma-separated allowed resolutions override (e.g. 720p,1080p)")
+    p.add_argument("--currency", choices=["CNY", "USD"])
+    p.add_argument("--per-second", type=float)
+    p.add_argument("--per-request", type=float)
+    p.add_argument("--per-image", type=float)
+    p.add_argument("--verify", action="store_true", help="verify model ID exists via free GET /models before writing")
+    p.add_argument("--set-default", action="store_true", help="also set this new model as default for its kind")
+    p.set_defaults(fn=cmd_add_model)
     p = sub.add_parser("resume")
     p.add_argument("job_path")
     p.add_argument("--timeout", type=float, default=None, help="poll timeout seconds for this resume")
