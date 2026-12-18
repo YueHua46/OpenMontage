@@ -950,14 +950,120 @@ class JobRunner:
         upload = spec.get("upload") or {}
         if not upload or not upload.get("path"):
             return variables
+        mode = str(upload.get("mode", "base64")).strip().lower()
         method = str(upload.get("method", "POST")).upper()
         path = str(upload["path"])
         url_path = str(upload.get("url_path", "data.file_url|file_url|url|data.url"))
         cache: dict[str, str] = {}
 
+        def _upload_chunked_sha256(data_uri: str) -> str:
+            mime = data_uri[5:data_uri.find(";")] if ";" in data_uri else "image/png"
+            ext = guess_extension(mime, "png")
+            raw_bytes = base64.b64decode(data_uri.partition(",")[2])
+            file_sha = hashlib.sha256(raw_bytes).hexdigest()
+            file_name = f"upload_{file_sha[:12]}.{ext}"
+            media_type = "video" if mime.startswith("video/") else ("audio" if mime.startswith("audio/") else "image")
+            init_payload = {
+                "name": file_name,
+                "media_type": media_type,
+                "mime_type": mime,
+                "size": len(raw_bytes),
+                "sha256": file_sha,
+            }
+            resp = None
+            last_exc: Optional[Exception] = None
+            for attempt in range(3):
+                try:
+                    resp = self.http.call("POST", path, json_body=init_payload, timeout=60.0)
+                    break
+                except Exception as exc:  # noqa: BLE001
+                    last_exc = exc
+                    if attempt < 2:
+                        time.sleep(2 * (attempt + 1))
+            if resp is None:
+                raise SubmitRejected(
+                    f"relay chunked upload init network error: {self.http.redact(last_exc)}",
+                    code="upload_network_error",
+                ) from last_exc
+            if resp.status_code >= 400:
+                raise SubmitRejected(
+                    f"relay chunked upload init failed: HTTP {resp.status_code} {self.http.redact(resp.text[:300])}",
+                    code=f"upload_http_{resp.status_code}",
+                )
+            init_data = resp.json()
+            upload_obj = init_data.get("upload") if isinstance(init_data.get("upload"), dict) else init_data
+            upload_id = upload_obj.get("id")
+            if not upload_id:
+                raise SubmitRejected("relay chunked upload init missing upload.id", code="upload_bad_response")
+            chunk_size = int(init_data.get("chunk_size") or upload_obj.get("chunk_size") or (5 * 1024 * 1024))
+            upload_ep = init_data.get("upload_endpoint") or upload_obj.get("upload_endpoint")
+            base_prefix = path.rstrip("/")
+
+            def _upload_req(req_method: str, rel_suffix: str, **kwargs: Any) -> Any:
+                if upload_ep:
+                    target = str(upload_ep).rstrip("/") + "/v1/" + base_prefix.lstrip("/") + rel_suffix
+                    self.http._check_scheme(target)
+                    hdrs = dict(kwargs.pop("headers", None) or {})
+                    hdrs.update(self.http.auth_headers())
+                    return self.http.session.request(
+                        req_method, target, headers=hdrs, timeout=(15, 90), allow_redirects=False, **kwargs
+                    )
+                return self.http.call(req_method, base_prefix + rel_suffix, timeout=90.0, **kwargs)
+
+            for idx, offset in enumerate(range(0, len(raw_bytes), chunk_size)):
+                chunk = raw_bytes[offset:offset + chunk_size]
+                chunk_sha = hashlib.sha256(chunk).hexdigest()
+                c_resp = None
+                c_exc: Optional[Exception] = None
+                for attempt in range(3):
+                    try:
+                        c_resp = _upload_req(
+                            "PUT",
+                            f"/{upload_id}/chunks/{idx}",
+                            data=chunk,
+                            headers={
+                                "Content-Type": "application/octet-stream",
+                                "X-Chunk-SHA256": chunk_sha,
+                            },
+                        )
+                        break
+                    except Exception as exc:  # noqa: BLE001
+                        c_exc = exc
+                        if attempt < 2:
+                            time.sleep(2 * (attempt + 1))
+                if c_resp is None:
+                    raise SubmitRejected(
+                        f"relay chunked upload chunk {idx} network error: {self.http.redact(c_exc)}",
+                        code="upload_network_error",
+                    ) from c_exc
+                if c_resp.status_code >= 400:
+                    raise SubmitRejected(
+                        f"relay chunked upload chunk {idx} failed: HTTP {c_resp.status_code} {self.http.redact(c_resp.text[:300])}",
+                        code=f"upload_http_{c_resp.status_code}",
+                    )
+
+            comp_resp = _upload_req("POST", f"/{upload_id}/complete")
+            if comp_resp.status_code >= 400:
+                raise SubmitRejected(
+                    f"relay chunked upload complete failed: HTTP {comp_resp.status_code} {self.http.redact(comp_resp.text[:300])}",
+                    code=f"upload_http_{comp_resp.status_code}",
+                )
+            parsed = comp_resp.json()
+            remote_url = get_path(parsed, url_path)
+            if not remote_url or not isinstance(remote_url, str):
+                raise SubmitRejected(
+                    f"relay chunked upload complete missing URL ({url_path})",
+                    code="upload_missing_url",
+                )
+            return remote_url
+
         def upload_one(data_uri: str) -> str:
             if data_uri in cache:
                 return cache[data_uri]
+            if mode == "chunked_sha256":
+                remote_url = _upload_chunked_sha256(data_uri)
+                cache[data_uri] = remote_url
+                return remote_url
             mime = data_uri[5:data_uri.find(";")] if ";" in data_uri else "image/png"
             ext = guess_extension(mime, "png")
             upload_vars = {
@@ -1008,7 +1114,7 @@ class JobRunner:
                 return {k: walk(v) for k, v in val.items()}
             return val
 
-        media_keys = {"first_frame", "last_frame", "frame_urls", "reference_images", "reference_image_objects", "media"}
+        media_keys = {"first_frame", "last_frame", "frame_urls", "reference_images", "reference_image_objects", "all_reference_images", "reference_assets", "media"}
         out = dict(variables)
         for k in media_keys:
             if k in out and out[k] is not None:
@@ -1111,12 +1217,28 @@ class JobRunner:
     def _generic_download(self, job: dict[str, Any], dest: Path) -> dict[str, Any]:
         spec = protocol_spec(self.model)
         download = spec.get("download") or {}
-        url = job.get("result_url")
-        if not url and download.get("path"):
-            url = self.http.url(str(download["path"]).replace("{task_id}", str(job.get("task_id"))))
-        if not url:
+        path_url = (
+            self.http.url(str(download["path"]).replace("{task_id}", str(job.get("task_id"))))
+            if download.get("path") and job.get("task_id")
+            else None
+        )
+        direct_url = job.get("result_url")
+        if download.get("prefer_path") and path_url:
+            candidates = [path_url] + ([str(direct_url)] if direct_url else [])
+        else:
+            candidates = ([str(direct_url)] if direct_url else []) + ([path_url] if path_url else [])
+        if not candidates:
             raise RelayError("task succeeded but the relay returned no result URL", code="no_result")
-        info = self.http.download(str(url), dest)
+        info = None
+        last_err: Optional[Exception] = None
+        for url in candidates:
+            try:
+                info = self.http.download(str(url), dest)
+                break
+            except Exception as exc:  # noqa: BLE001
+                last_err = exc
+        if info is None:
+            raise last_err  # type: ignore[misc]
         if self.model.kind == "video":
             info.update(validate_video_file(dest))
         elif self.model.kind == "image":

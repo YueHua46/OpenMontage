@@ -87,6 +87,7 @@ class Pricing:
     currency: str = "USD"
     cny_per_usd: float = 7.2
     per_request: Optional[float] = None
+    per_request_by_resolution: dict[str, float] = field(default_factory=dict)
     per_image: Optional[float] = None
     per_second: Optional[float] = None
     per_second_by_resolution: dict[str, float] = field(default_factory=dict)
@@ -94,7 +95,7 @@ class Pricing:
 
     @property
     def configured(self) -> bool:
-        return bool(self.per_second_by_resolution) or any(
+        return bool(self.per_second_by_resolution) or bool(self.per_request_by_resolution) or any(
             v is not None
             for v in (self.per_request, self.per_image, self.per_second, self.per_1k_chars)
         )
@@ -327,10 +328,14 @@ def _parse_pricing(raw: Any) -> Pricing:
     rates = {str(k).upper(): float(v) for k, v in (raw.get("per_second_by_resolution") or {}).items()}
     if any(v < 0 for v in rates.values()):
         raise ValueError("pricing.per_second_by_resolution rates must be >= 0")
+    req_rates = {str(k).upper(): float(v) for k, v in (raw.get("per_request_by_resolution") or {}).items()}
+    if any(v < 0 for v in req_rates.values()):
+        raise ValueError("pricing.per_request_by_resolution rates must be >= 0")
     return Pricing(
         currency=currency,
         cny_per_usd=float(raw.get("cny_per_usd", 7.2)),
         per_request=num("per_request"),
+        per_request_by_resolution=req_rates,
         per_image=num("per_image"),
         per_second=num("per_second"),
         per_second_by_resolution=rates,
@@ -355,9 +360,9 @@ def _template_vars(node: Any) -> set[str]:
 # allowed. Declaring image_to_video without wiring the first frame into the
 # request would silently drop the user's image — exactly what we refuse.
 _GENERIC_REQUIRES = {
-    "image_to_video": {"first_frame", "first_frame_file", "frame_urls", "media"},
-    "first_last_frame": {"last_frame", "last_frame_file", "frame_urls", "media"},
-    "reference_to_video": {"reference_images", "reference_image_objects", "media"},
+    "image_to_video": {"first_frame", "first_frame_file", "frame_urls", "media", "all_reference_images", "reference_assets"},
+    "first_last_frame": {"last_frame", "last_frame_file", "frame_urls", "media", "reference_assets"},
+    "reference_to_video": {"reference_images", "reference_image_objects", "media", "all_reference_images", "reference_assets"},
     "image_to_image": {"images", "image_data_objects", "first_frame", "first_frame_file"},
 }
 

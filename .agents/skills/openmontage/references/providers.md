@@ -110,3 +110,24 @@ Fish Audio 是团队默认配音渠道，密钥在本机仓库 `.env`。默认�
   - **480p（\$0.05/s）**：适合极低成本快速试动作/测镜头节奏；
   - **720p/1080p**：适合纯刚体产品首帧保真对比；注意 1080p 下 MAGI-2（\$0.08/s）反而比 Wan 3.0（\$0.20/s）便宜一半以上。
 - 本地图片均通过 PoYo 同源免费接口 `POST /api/common/upload/base64` 自动上传换取临时 HTTPS URL（72 小时有效，0 扣费），无需外部图床。
+
+## Gemini Omni 1.2 Flash（EVA API 网关 · 按次一口价）
+
+- **工具名 / 模型 ID**：`relay_eva_gemini_omni_1_2_flash` / `gemini-omni-1.2-flash`，网关 `https://api.eveapis.com`，密钥变量 `EVA_API_KEY`（须绑定 `default` 分组）。
+- **计费与分辨率策略（核心省钱法则）**：360p / 480p / 720p / **1080p 均为 ¥1.00 / 条一口价**（4K 为 ¥1.50 / 条），时长 **3–15 秒同价**，帧率 24fps，仅支持 `16:9` / `9:16` / `auto`（不支持 `1:1`）。
+  - **直接用 `1080p`**：不要浪费额度跑 360p/720p 草稿，一步到位出 1080p；
+  - **吃满单条时长（一镜多切）**：适合把关联剧情（如痛点→特写、触发→反应、对话→收件）合成 1 条 8–10 秒多切镜 Prompt，¥1.00 顶过去 2 条按秒计费视频；
+  - **先用 ¥0.08 Nano Banana 2.1 锁首帧，再传 `reference_images`**：支持最多 **10 张参考图**（不支持独立首尾帧）。传入已验收的 16:9 实景首帧（`@图片1`）+ 官方高清产品参考图（`@图片2`…），在提示词里按顺序显式用 `@图片1` / `@Image 1` 引用，防止硬件外观漂移。
+  - **原声控制**：不需要 BGM 的纯视频素材必须在提示词写死 `no background music, natural synchronized ambient sound and SFX only`，把配乐统一留给后期 `assemble.py` 三总线混音。
+- **上传与下载协议**：本地素材自动走 EVA 三步分片图床（`POST /v1/video/uploads` → `PUT .../chunks/{i}` + `X-Chunk-SHA256` → `POST .../complete`）换取临时 HTTPS URL；提交携带 `Idempotency-Key` 防重扣；成片优先走 `GET /v1/videos/{task_id}/content` 网关代理拉流（24 小时内有效，避免上游 CDN 403）。
+
+## Seedance 2.5 Flash · 线路 L（EVA API 网关 · 按秒计费）
+
+- **工具名 / 模型 ID**：`relay_eva_seedance_2_5_flash_line_l` / `seedance-2-5-flash-second-line-l`，共用 `EVA_API_KEY`（`default` 分组）。
+- **计费与规格**：`480p` ¥0.145/秒、`720p` ¥0.26/秒，时长 **4–30 整数秒**，比例支持 `16:9` / `9:16` / `1:1` / `4:3` / `3:4`，最多 10 张参考图（通过 `reference_assets` 传参，不支持独立首尾帧，提示词按顺序用 `@图片1` / `@图片2` 引用），无平台水印、自带原生音画。平均耗时约 4–6 分钟。
+- **最佳实践**：按秒计费下单价与单条长度无关，但拆成 **9–12 秒段落** 比单条 30 秒返工风险更低；优先做 1 段 8–10 秒 720p 样片验货后再批量跑其余段落。
+
+## Veo 3.1 Lite HD（EVA API 网关 · ¥0.60/条 · 1080P，仅作备选）
+
+- **工具名 / 模型 ID**：`relay_eva_veo3_1_lite_hd` / `veo3.1-lite-hd`（同站 `veo3.1-fast` 1080p 实测返回上游 404，仅 `veo3.1-lite-hd` 跑通 1080p），共用 `EVA_API_KEY`（`default` 分组）。固定 8 秒、`1920×1080`、**请求体禁止传 `seconds`**，以 `reference_images` 传首帧/参考图。
+- **2026-12-16 实测结论（已停用为默认，仅保留备选）**：EVA 三条线（`gemini-omni-1.2-flash` 动作偏僵、`seedance-2-5-flash-second-line-l` 720p 无锁首帧文字发糊、`veo3.1-lite-hd` 虽 1080p 但容易自行加戏——如机身上长多余球体、触屏弹出科幻悬浮窗、乱塞 `"LogLink"` 声波字、偶发右下角 `"Veo"` 水印，抽卡瑕疵率仍偏高）。**日常商品商业片默认继续使用 `tokenshop`（`relay_tststs_grok_video_1_5`）为主力，除非用户明确点名不再主动推荐 EVA。**

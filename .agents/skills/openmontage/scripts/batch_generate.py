@@ -225,6 +225,8 @@ def plan_project(args, project, spec_path):
             if s.get("resolution", resolution):
                 inputs["resolution"] = s.get("resolution", resolution)
             inputs.update(video_extra(proj, spec, s, frame))
+            if inputs.get("operation") == "reference_to_video" and inputs.get("reference_image_paths"):
+                inputs.pop("reference_image_path", None)
             lost = [v for k, v in inputs.items() if k.endswith("_path") and k != "output_path" and isinstance(v, str)
                     and not Path(v).exists()]
             if lost and not args.dry_run:
@@ -282,7 +284,7 @@ def main():
         for plan in plans:
             for key, (inputs, cost) in plan["jobs"].items():
                 label = f"{plan['project']}/{key}"
-                if args.stage == "videos" and not Path(inputs["reference_image_path"]).exists():
+                if args.stage == "videos" and inputs.get("reference_image_path") and not Path(inputs["reference_image_path"]).exists():
                     print(label, "dry_run skipped: first frame not generated yet", f"${cost}")
                     continue
                 r = selector.execute(dict(inputs, dry_run=True))

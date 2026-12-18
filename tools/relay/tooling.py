@@ -216,6 +216,11 @@ class RelayToolBase(BaseTool):
             )
         units = self.billable_units(inputs)
         total = pricing.per_request or 0.0
+        if pricing.per_request_by_resolution:
+            resolution = str(inputs.get("resolution") or self.relay_model.defaults.get("resolution") or "").upper()
+            if resolution not in pricing.per_request_by_resolution:
+                raise PriceQuoteRequired(f"no per-request price for {self.name} at resolution {resolution!r}")
+            total += pricing.per_request_by_resolution[resolution]
         if pricing.per_image is not None:
             total += pricing.per_image * units.get("images", 1)
         per_second = pricing.per_second

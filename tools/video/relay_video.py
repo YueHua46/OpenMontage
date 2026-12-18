@@ -251,12 +251,27 @@ class RelayVideo(RelayToolBase):
             variables["media"] = media or None
             frame_urls = [variables[k] for k in ("first_frame", "last_frame") if variables.get(k)]
             variables["frame_urls"] = frame_urls or None
+            all_refs = []
+            if variables.get("first_frame"):
+                all_refs.append(variables["first_frame"])
+            for u in variables.get("reference_images") or []:
+                if u not in all_refs:
+                    all_refs.append(u)
+            variables["all_reference_images"] = all_refs or None
+            ref_assets = []
+            if variables.get("first_frame"):
+                ref_assets.append({"media_type": "image", "url": variables["first_frame"], "role": "first_frame"})
+            if variables.get("last_frame"):
+                ref_assets.append({"media_type": "image", "url": variables["last_frame"], "role": "last_frame"})
+            for u in variables.get("reference_images") or []:
+                ref_assets.append({"media_type": "image", "url": u, "role": "reference"})
+            variables["reference_assets"] = ref_assets or None
         except Exception as exc:  # noqa: BLE001
             return self._fail(str(exc), code=getattr(exc, "code", "bad_image"))
 
         output_path, job_path = self._paths(inputs, f"{self.name}.mp4")
         estimated = self._estimated_cost_or_none(inputs)
-        summary = {k: v for k, v in variables.items() if k not in {"first_frame", "last_frame", "frame_urls", "reference_images", "reference_image_objects", "first_frame_file", "last_frame_file", "media"} and v is not None}
+        summary = {k: v for k, v in variables.items() if k not in {"first_frame", "last_frame", "frame_urls", "reference_images", "reference_image_objects", "all_reference_images", "reference_assets", "first_frame_file", "last_frame_file", "media"} and v is not None}
         summary.update(media_digest)
         req = JobRequest(
             tool_name=self.name,

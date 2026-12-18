@@ -4,6 +4,8 @@
 #   OPENMONTAGE_RELAY_CONFIG=relay_providers.team.yaml
 #   TSTSTS_MEDIA_API_KEY=<你自己的生图/生视频 Key>
 #   OMNIAKEY_API_KEY=<你自己的视频 Key>
+#   POYO_API_KEY=<你自己的 PoYo 视频 Key>（可选）
+#   EVA_API_KEY=<你自己的 EVA 视频 Key>（可选）
 #   FISH_AUDIO_API_KEY=<你自己的配音 Key>
 #   TSTSTS_TEXT_API_KEY=<你自己的文本 Key>（可选）
 # 然后运行 python -m tools.relay check。
@@ -854,3 +856,326 @@ relays:
       protocol: openai_chat
       capabilities:
       - chat
+  eva:
+    display_name: EVA API 网关（Gemini Omni 1.2 Flash 按次）
+    base_url: https://api.eveapis.com
+    api_key_env: EVA_API_KEY
+    live: true
+    models:
+    - name: gemini-omni-1-2-flash
+      tool_name: relay_eva_gemini_omni_1_2_flash
+      model: gemini-omni-1.2-flash
+      protocol: generic_async
+      api_root: /v1
+      kind: video
+      capabilities:
+      - text_to_video
+      - image_to_video
+      - reference_to_video
+      image_input: upload
+      limits:
+        duration_range:
+        - 3
+        - 15
+        resolutions:
+        - 360p
+        - 480p
+        - 720p
+        - 1080p
+        - 4k
+        aspect_ratios:
+        - '16:9'
+        - '9:16'
+        - auto
+        native_audio: true
+        max_reference_images: 10
+        max_upload_kb: 800
+      defaults:
+        duration: 8
+        resolution: 1080p
+        aspect_ratio: '16:9'
+      pricing:
+        currency: CNY
+        per_request_by_resolution:
+          360P: 1.0
+          480P: 1.0
+          720P: 1.0
+          1080P: 1.0
+          4K: 1.5
+      poll:
+        interval_seconds: 5
+        timeout_seconds: 900
+      submit_timeout_seconds: 120
+      best_for:
+      - 1080P ¥1.00/条按次一口价（3-15秒同价）
+      - 单条多切镜与原生英文/中文对白及同步音效
+      - 最多10张参考图锁商品与场景外观
+      - 无平台水印直接商业交付
+      request:
+        upload:
+          mode: chunked_sha256
+          path: /video/uploads
+          url_path: url|data.url
+        submit:
+          method: POST
+          path: /videos
+          headers:
+            Idempotency-Key: '{{idempotency_key}}'
+          body_format: json
+          body:
+            model: '{{model}}'
+            prompt: '{{prompt}}'
+            seconds: '{{duration}}'
+            resolution: '{{resolution}}'
+            aspect_ratio: '{{aspect_ratio}}'
+            reference_images: '{{all_reference_images}}'
+        response:
+          task_id: id|task_id|data.id|data.task_id
+          error: error.message|error|message
+        poll:
+          method: GET
+          path: /videos/{task_id}
+          status: status|data.status
+          success:
+          - completed
+          - succeeded
+          failure:
+          - failed
+          - cancelled
+          - canceled
+          - error
+          error: error.message|error|message
+          result_url: video_url|url|data.video_url|data.url
+        download:
+          path: /videos/{task_id}/content
+          prefer_path: true
+    - name: veo3-1-fast
+      tool_name: relay_eva_veo3_1_fast
+      model: veo3.1-fast
+      protocol: generic_async
+      api_root: /v1
+      kind: video
+      capabilities:
+      - text_to_video
+      - image_to_video
+      - reference_to_video
+      image_input: upload
+      limits:
+        duration_range:
+        - 4
+        - 8
+        resolutions:
+        - 720p
+        - 1080p
+        aspect_ratios:
+        - '16:9'
+        - '9:16'
+        native_audio: true
+        max_reference_images: 3
+        max_upload_kb: 800
+      defaults:
+        duration: 8
+        resolution: 720p
+        aspect_ratio: '16:9'
+      pricing:
+        currency: CNY
+        per_request: 0.6
+      poll:
+        interval_seconds: 6
+        timeout_seconds: 900
+      submit_timeout_seconds: 120
+      best_for:
+      - Google Veo 3.1 Fast ¥0.60/条按次
+      - 无水印原生立体声商业质感
+      request:
+        upload:
+          mode: chunked_sha256
+          path: /video/uploads
+          url_path: url|data.url
+        submit:
+          method: POST
+          path: /videos
+          headers:
+            Idempotency-Key: '{{idempotency_key}}'
+          body_format: json
+          body:
+            model: '{{model}}'
+            prompt: '{{prompt}}'
+            resolution: '{{resolution}}'
+            aspect_ratio: '{{aspect_ratio}}'
+            reference_images: '{{all_reference_images}}'
+        response:
+          task_id: id|task_id|data.id|data.task_id
+          error: error.message|error|message
+        poll:
+          method: GET
+          path: /videos/{task_id}
+          status: status|data.status
+          success:
+          - completed
+          - succeeded
+          failure:
+          - failed
+          - cancelled
+          - canceled
+          - error
+          error: error.message|error|message
+          result_url: video_url|url|data.video_url|data.url
+        download:
+          path: /videos/{task_id}/content
+          prefer_path: true
+    - name: veo3-1-lite-hd
+      tool_name: relay_eva_veo3_1_lite_hd
+      model: veo3.1-lite-hd
+      protocol: generic_async
+      api_root: /v1
+      kind: video
+      capabilities:
+      - text_to_video
+      - image_to_video
+      - reference_to_video
+      image_input: upload
+      limits:
+        duration_range:
+        - 4
+        - 8
+        resolutions:
+        - 1080p
+        aspect_ratios:
+        - '16:9'
+        - '9:16'
+        native_audio: true
+        max_reference_images: 3
+        max_upload_kb: 800
+      defaults:
+        duration: 8
+        resolution: 1080p
+        aspect_ratio: '16:9'
+      pricing:
+        currency: CNY
+        per_request: 0.6
+      poll:
+        interval_seconds: 6
+        timeout_seconds: 900
+      submit_timeout_seconds: 120
+      best_for:
+      - Google Veo 3.1 Lite HD 固定 1080P ¥0.60/条按次
+      - 无水印原生立体声商业质感
+      request:
+        upload:
+          mode: chunked_sha256
+          path: /video/uploads
+          url_path: url|data.url
+        submit:
+          method: POST
+          path: /videos
+          headers:
+            Idempotency-Key: '{{idempotency_key}}'
+          body_format: json
+          body:
+            model: '{{model}}'
+            prompt: '{{prompt}}'
+            aspect_ratio: '{{aspect_ratio}}'
+            reference_images: '{{all_reference_images}}'
+        response:
+          task_id: id|task_id|data.id|data.task_id
+          error: error.message|error|message
+        poll:
+          method: GET
+          path: /videos/{task_id}
+          status: status|data.status
+          success:
+          - completed
+          - succeeded
+          failure:
+          - failed
+          - cancelled
+          - canceled
+          - error
+          error: error.message|error|message
+          result_url: video_url|url|data.video_url|data.url
+        download:
+          path: /videos/{task_id}/content
+          prefer_path: true
+    - name: seedance-2-5-flash-line-l
+      tool_name: relay_eva_seedance_2_5_flash_line_l
+      model: seedance-2-5-flash-second-line-l
+      protocol: generic_async
+      api_root: /v1
+      kind: video
+      capabilities:
+      - text_to_video
+      - image_to_video
+      - reference_to_video
+      image_input: upload
+      limits:
+        duration_range:
+        - 4
+        - 30
+        resolutions:
+        - 480p
+        - 720p
+        aspect_ratios:
+        - '16:9'
+        - '9:16'
+        - '1:1'
+        - '4:3'
+        - '3:4'
+        native_audio: true
+        max_reference_images: 10
+        max_upload_kb: 800
+      defaults:
+        duration: 9
+        resolution: 720p
+        aspect_ratio: '16:9'
+      pricing:
+        currency: CNY
+        per_second_by_resolution:
+          480P: 0.145
+          720P: 0.26
+      poll:
+        interval_seconds: 8
+        timeout_seconds: 900
+      submit_timeout_seconds: 120
+      best_for:
+      - Seedance 2.5 影视级物理运镜与多图参考（4-30秒）
+      - 720P ¥0.26/秒 / 480P ¥0.145/秒按秒计费
+      - 原生音画一体、无水印商业成片
+      request:
+        upload:
+          mode: chunked_sha256
+          path: /video/uploads
+          url_path: url|data.url
+        submit:
+          method: POST
+          path: /videos
+          headers:
+            Idempotency-Key: '{{idempotency_key}}'
+          body_format: json
+          body:
+            model: '{{model}}'
+            prompt: '{{prompt}}'
+            seconds: '{{duration}}'
+            resolution: '{{resolution}}'
+            aspect_ratio: '{{aspect_ratio}}'
+            reference_assets: '{{reference_assets}}'
+        response:
+          task_id: id|task_id|data.id|data.task_id
+          error: error.message|error|message
+        poll:
+          method: GET
+          path: /videos/{task_id}
+          status: status|data.status
+          success:
+          - completed
+          - succeeded
+          failure:
+          - failed
+          - cancelled
+          - canceled
+          - error
+          error: error.message|error|message
+          result_url: video_url|url|data.video_url|data.url
+        download:
+          path: /videos/{task_id}/content
+          prefer_path: true
