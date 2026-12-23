@@ -202,14 +202,20 @@ def plan_project(args, project, spec_path):
                 inputs["image_paths"] = refs
         else:
             out = video_file(proj, s)
-            if not frame.exists() and not args.dry_run:
+            merged_extra = {**spec.get("video_inputs", {}), **s.get("video_inputs", {})}
+            is_pure_ref_video = (
+                merged_extra.get("operation") == "reference_to_video"
+                and bool(merged_extra.get("reference_image_paths"))
+                and not s.get("frame_alias")
+            )
+            if not is_pure_ref_video and not frame.exists() and not args.dry_run:
                 sys.exit(f"{project}/{sid}: first frame missing: {frame}")
-            if spec.get("checks") and not args.skip_frame_review and not args.dry_run and not out.exists():
+            if not is_pure_ref_video and spec.get("checks") and not args.skip_frame_review and not args.dry_run and not out.exists():
                 verdict = review.get(sid, {}).get("frames", {}).get(str(s.get("frame_take", 1)), {}).get("verdict")
                 if verdict != "pass":
                     print(f"{project}/{sid}: first frame {frame.name} is {verdict or 'not reviewed'}; review it (review_shots.py sheet/mark --stage frames) first. Skipped.")
                     continue
-                extra = {**spec.get("video_inputs", {}), **s.get("video_inputs", {})}
+                extra = merged_extra
                 referenced = [v[1:] for v in extra.values() if isinstance(v, str) and v.startswith("@")]
                 unreviewed = []
                 for ref_id in referenced:
@@ -229,6 +235,8 @@ def plan_project(args, project, spec_path):
                 inputs.pop("reference_image_path", None)
             lost = [v for k, v in inputs.items() if k.endswith("_path") and k != "output_path" and isinstance(v, str)
                     and not Path(v).exists()]
+            if inputs.get("reference_image_paths"):
+                lost.extend([p for p in inputs["reference_image_paths"] if isinstance(p, str) and not Path(p).exists()])
             if lost and not args.dry_run:
                 sys.exit(f"{project}/{sid}: missing video input files {lost}; generate and review them first.")
         if out.exists() and not args.resubmit and not args.dry_run:
@@ -239,7 +247,11 @@ def plan_project(args, project, spec_path):
         try:
             cost = round(tool.estimate_cost(inputs), 4)  # price from the relay config
         except Exception as exc:
-            sys.exit(f"{project}/{sid}: no price for {tool_name}: {exc}")
+            if inputs.get("allow_unpriced"):
+                cost = 0.0
+                print(f"{project}/{sid}: unpriced model {tool_name} authorized via allow_unpriced=true (billing tracked on relay dashboard)")
+            else:
+                sys.exit(f"{project}/{sid}: no price for {tool_name}: {exc}")
         jobs[out.stem] = (inputs, cost)
     return {"project": project, "proj": proj, "spec": spec, "tool_name": tool_name, "tool": tool, "jobs": jobs, "aspect": aspect}
 
