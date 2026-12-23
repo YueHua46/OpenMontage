@@ -285,6 +285,24 @@ class HyperFramesCompose(BaseTool):
         if cls._npm_resolve_cache is not None:
             return cls._npm_resolve_cache
 
+        # Prefer a locally installed global `hyperframes` binary (fast, offline-proof).
+        local_hf = shutil.which(cls._NPM_PACKAGE)
+        if local_hf:
+            try:
+                proc = subprocess.run(
+                    [local_hf, "--version"],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=10,
+                )
+                if proc.returncode == 0 and (proc.stdout or "").strip():
+                    cls._npm_resolve_cache = {"version": (proc.stdout or "").strip().splitlines()[-1].strip()}
+                    return cls._npm_resolve_cache
+            except (OSError, subprocess.SubprocessError):
+                pass
+
         npm = shutil.which("npm")
         if not npm:
             cls._npm_resolve_cache = {"error": "npm not on PATH"}
@@ -335,16 +353,23 @@ class HyperFramesCompose(BaseTool):
         if cls._cli_probe_cache is not None:
             return cls._cli_probe_cache
 
-        npx = shutil.which("npx")
-        if not npx:
-            cls._cli_probe_cache = {"error": "npx not on PATH"}
-            return cls._cli_probe_cache
+        local_hf = shutil.which(cls._NPM_PACKAGE)
+        if local_hf:
+            probe_cmd = [local_hf, "doctor", "--json"]
+        else:
+            npx = shutil.which("npx")
+            if not npx:
+                cls._cli_probe_cache = {"error": "npx not on PATH"}
+                return cls._cli_probe_cache
+            probe_cmd = [npx, "--yes", cls._NPM_PACKAGE, "doctor", "--json"]
 
         try:
             proc = subprocess.run(
-                [npx, "--yes", cls._NPM_PACKAGE, "doctor", "--json"],
+                probe_cmd,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=20,
             )
         except subprocess.TimeoutExpired:
@@ -1360,7 +1385,8 @@ class HyperFramesCompose(BaseTool):
         want to raise CalledProcessError on non-zero exits — the caller
         parses lint/validate/render exit codes itself.
         """
-        cmd = ["npx", "--yes", "hyperframes", *args]
+        local_hf = shutil.which("hyperframes")
+        cmd = [local_hf, *args] if local_hf else ["npx", "--yes", "hyperframes", *args]
         # On Windows, resolve the .cmd wrapper so subprocess can find it
         # without shell=True.
         if os.name == "nt":
@@ -1372,6 +1398,8 @@ class HyperFramesCompose(BaseTool):
                 cmd,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=timeout,
                 cwd=str(cwd) if cwd else None,
                 check=False,

@@ -40,9 +40,17 @@ description: >-
 - 视频生成和渲染可能超过单条命令的时限：`pending` 时用相同参数再次调用来恢复，不要重新提交。
 - 没有向用户发送文件的工具时，报告文件的完整路径，让用户自己打开试听。
 
-## 成片流程
+## 成片流程（三层解耦：完整保留原版 13 条流水线 + 中转站增强层 + 按需品类包）
 
-走 `cinematic` 流水线（Rule Zero），用 `lib.checkpoint` 写检查点，遵守审批闸门。
+遵守 Rule Zero（`lib.checkpoint` 写检查点与审批闸门），**按用户需求自动路由到仓库原版 `pipeline_defs/` 对应的流水线，不把所有视频强行锁死在单一路线上**：
+- **跨境带货 / 产品宣传片 / 3C 硬件商业短片** → 走 `cinematic` 流水线（搭配下文的中转站直出、空场景底图、逐帧验尸、企业级精剪与按需加载的品类包，如 `references/categories/security-camera.md`）；
+- **其他通用视频需求（原版模板完整可用、绝不弱化）**：
+  - 多机位播客/访谈自动切镜 → `pipeline_defs/podcast-repurpose.yaml`
+  - AI 数字人/口播带货/分屏科普 → `pipeline_defs/avatar-spokesperson.yaml` / `talking-head.yaml`
+  - 纯代码动效/数据可视化/信息流游戏广告 → `pipeline_defs/animated-explainer.yaml` / `animation.yaml`（优先调用 `HyperFrames` / `Remotion` / `GSAP` / `Three.js` / `Manim` / `D3` 原版技能）
+  - 软件/网页/App 录屏演示 → `pipeline_defs/screen-demo.yaml`
+  - 纪录片混剪 / 多语种配音译制 / 混合型成片 → `documentary-montage.yaml` / `localization-dub.yaml` / `hybrid.yaml`
+- **后期动效包装优先级**：优先调用仓库原生 **`HyperFrames`**（`scripts/render.py`，支持真毛玻璃、SVG 科技引线、GSAP 弹性排版）或 **`Remotion`**（`remotion-composer/`）；仅在无浏览器渲染环境或纯快速粗剪时回退 FFmpeg。
 
 1. **看素材：** 读完用户给的全部脚本、图片和参考视频（抽帧、测时长和切点）。图片和视频帧先用 `scripts/preview.py` 转成小图再看（见下文“看图”）。只有模糊要求时按 `skills/meta/creative-intake.md` 的 “Handling Open, Media-Led Briefs” 自己推断，最多问一个阻塞问题。
 2. **提案与 0 元声音/动态预演（先锁声音与节奏，再花视频费）：** 一次列清镜头表（注明每镜时长变化与**交替运镜类型**，严禁全片死板 4 秒慢推）、费用、分辨率、配音与曲库方案、风格模板与品类指南。在发起任何付费视频生成之前，默认先执行 **0 元预演闸门**：① 用 `scripts/voice_audition.py audition` 生成 2–3 条 5 秒成熟商业音色试听由用户选定（严禁盲用二次元公共音色）；② 从仓库 `music_library/` 精选商用曲库选曲并用 `scripts/beat_detect.py` 提取节拍；③ 首帧生成后可用 `scripts/animatic.py` 在 10 秒内合成 0 元动态预演片确认节奏不拖、配音不尬。
